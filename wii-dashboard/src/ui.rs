@@ -298,6 +298,8 @@ pub fn round_button(g: &mut Gfx, cx: i32, cy: i32, r: i32) {
 pub struct Status<'a> {
     pub text: &'a str,
     pub ok: bool,
+    /// States arrive over the websocket; false: by polling.
+    pub live: bool,
     /// Wii time of the last good fetch, 0: none yet.
     pub updated: i64,
 }
@@ -351,8 +353,11 @@ pub fn draw_bottom(g: &mut Gfx, cfg: &Config, st: &[EntityState], tz: &Tz, now: 
     // Right: the connection to Home Assistant.
     let rx = g.width - MX - R;
     round_button(g, rx, by, R);
-    if status.ok {
+    // The dot: blue when live, amber when polling.
+    if status.ok && status.live {
         g.circle(rx, by, 9, 0x5fd0f5, C_ACCENT);
+    } else if status.ok {
+        g.circle(rx, by, 9, 0xffc861, 0xe8a33d);
     } else {
         g.text_centered(rx, by - 13, "!", C_ERROR, TXT_M);
     }
@@ -361,8 +366,10 @@ pub fn draw_bottom(g: &mut Gfx, cfg: &Config, st: &[EntityState], tz: &Tz, now: 
     let line1 = if status.ok { cfg.title.as_str() } else { status.text };
     let w1 = g.text_width(line1, TXT_S).min(maxw);
     g.text(right - w1, by - 22, line1, if status.ok { C_TEXT } else { C_ERROR }, TXT_S, maxw);
-    let line2 = if status.ok {
+    let line2 = if status.ok && status.live {
         String::from("Home Assistant")
+    } else if status.ok {
+        format!("polling every {}s", cfg.refresh)
     } else if status.updated != 0 {
         format!("updated {}s ago", wii_now - status.updated)
     } else {

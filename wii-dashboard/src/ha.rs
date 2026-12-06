@@ -27,6 +27,8 @@ pub enum Error {
     NoResponse,
     BadCalendar,
     UnknownZone,
+    /// The websocket closed or went quiet.
+    Lost,
     Http(i32),
 }
 
@@ -40,6 +42,7 @@ impl Error {
             Error::NoResponse => "no HTTP response".into(),
             Error::BadCalendar => "unreadable calendar response".into(),
             Error::UnknownZone => "time zone unknown, set timezone=".into(),
+            Error::Lost => "connection lost".into(),
             Error::Http(401) => "token rejected (401)".into(),
             Error::Http(400) => "bad request (400)".into(),
             Error::Http(s) => format!("HTTP {s}"),
@@ -100,7 +103,7 @@ fn resolve(host: &str) -> Option<u32> {
     }
 }
 
-struct Socket(i32);
+pub struct Socket(i32);
 
 impl Drop for Socket {
     fn drop(&mut self) {
@@ -108,8 +111,34 @@ impl Drop for Socket {
     }
 }
 
+/// libogc's network.h; not in the bindings.
+const POLLIN: u32 = 0x0001;
+
 impl Socket {
-    fn send_all(&self, mut buf: &[u8]) -> bool {
+    /// A TCP connection to Home Assistant.
+    pub fn connect(cfg: &Config) -> Result<Socket, Error> {
+        let addr = resolve(&cfg.host).ok_or(Error::Resolve)?;
+        let sock = unsafe { ffi::net_socket(ffi::AF_INET, ffi::SOCK_STREAM, ffi::IPPROTO_IP) };
+        if sock < 0 {
+            return Err(Error::Socket);
+        }
+        let sock = Socket(sock);
+
+        let mut sa: ffi::sockaddr_in = unsafe { core::mem::zeroed() };
+        sa.sin_len = core::mem::size_of::<ffi::sockaddr_in>() as u8;
+        sa.sin_family = ffi::AF_INET as _;
+        sa.sin_port = cfg.port; // big endian already
+        sa.sin_addr.s_addr = addr;
+        let r = unsafe {
+            ffi::net_connect(sock.0, (&mut sa as *mut ffi::sockaddr_in).cast(), core::mem::size_of_val(&sa) as u32)
+        };
+        if r < 0 {
+            return Err(Error::Connect);
+        }
+        Ok(sock)
+    }
+
+    pub fn send_all(&self, mut buf: &[u8]) -> bool {
         while !buf.is_empty() {
             let n = unsafe { ffi::net_send(self.0, buf.as_ptr().cast(), buf.len() as i32, 0) };
             if n <= 0 {
@@ -118,6 +147,23 @@ impl Socket {
             buf = &buf[n as usize..];
         }
         true
+    }
+
+    /// Bytes into buf: their count, 0 when the other side closed, negative
+    /// on an error.
+    pub fn recv(&self, buf: &mut [u8]) -> i32 {
+        unsafe { ffi::net_recv(self.0, buf.as_mut_ptr().cast(), buf.len() as i32, 0) }
+    }
+
+    /// Waits up to ms for something to read: true when there is, false on
+    /// a timeout, Err when the socket broke.
+    pub fn readable(&self, ms: i32) -> Result<bool, Error> {
+        let mut p = ffi::pollsd { socket: self.0, events: POLLIN, revents: 0 };
+        match unsafe { ffi::net_poll(&mut p, 1, ms) } {
+            r if r < 0 => Err(Error::Lost),
+            0 => Ok(false),
+            _ => Ok(true),
+        }
     }
 }
 
@@ -130,25 +176,7 @@ fn http(cfg: &Config, method: &str, path: &str, body: Option<&str>) -> Result<(i
 
 /// The same, with the body as bytes and at most max of them.
 fn http_bytes(cfg: &Config, method: &str, path: &str, body: Option<&str>, max: usize) -> Result<(i32, Vec<u8>), Error> {
-    let addr = resolve(&cfg.host).ok_or(Error::Resolve)?;
-    let sock = unsafe { ffi::net_socket(ffi::AF_INET, ffi::SOCK_STREAM, ffi::IPPROTO_IP) };
-    if sock < 0 {
-        return Err(Error::Socket);
-    }
-    let sock = Socket(sock);
-
-    let mut sa: ffi::sockaddr_in = unsafe { core::mem::zeroed() };
-    sa.sin_len = core::mem::size_of::<ffi::sockaddr_in>() as u8;
-    sa.sin_family = ffi::AF_INET as _;
-    sa.sin_port = cfg.port; // big endian already
-    sa.sin_addr.s_addr = addr;
-    let r = unsafe {
-        ffi::net_connect(sock.0, (&mut sa as *mut ffi::sockaddr_in).cast(), core::mem::size_of_val(&sa) as u32)
-    };
-    if r < 0 {
-        return Err(Error::Connect);
-    }
-
+    let sock = Socket::connect(cfg)?;
     let json = body.unwrap_or("");
     let req = format!(
         "{method} {path} HTTP/1.0\r\nHost: {}:{}\r\nAuthorization: Bearer {}\r\n\

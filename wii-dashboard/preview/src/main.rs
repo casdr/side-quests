@@ -47,7 +47,7 @@ fn main() {
     for (i, &r) in rects.iter().enumerate() {
         ui::draw_tile(&mut g, &cfg, i, r, &v, i == selected, false);
     }
-    let status = ui::Status { text: "Connected to Home Assistant", ok: true, updated: NOW };
+    let status = ui::Status { text: "Connected to Home Assistant", ok: true, live: true, updated: NOW };
     let panel_y = layout::panel_y(g.height);
     ui::draw_bottom(&mut g, &cfg, &states, &tz, NOW, NOW, panel_y, &status);
 

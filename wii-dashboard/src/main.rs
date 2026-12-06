@@ -1,7 +1,9 @@
 //! Home Assistant dashboard for the Wii. Tiles on the TV, point with the
 //! Wii Remote: A toggles, +/- dims a light, sets the thermostat or the Sonos
 //! volume, 1 reloads the dashboard, HOME exits. The network runs in its own
-//! thread so the picture never stalls on a slow request.
+//! threads so the picture never stalls on a slow request: one keeps a
+//! websocket open for live states, the other polls when that is down and
+//! does the button presses, agenda and clock over HTTP.
 
 #![no_std]
 #![no_main]
@@ -13,6 +15,7 @@ mod menu;
 mod sys;
 mod ui;
 mod update;
+mod ws;
 
 use alloc::collections::VecDeque;
 use alloc::ffi::CString;
@@ -44,6 +47,11 @@ fn quit() -> bool {
     QUIT.load(Ordering::Relaxed)
 }
 
+/// The network threads end on a quit or a reload.
+fn stopping() -> bool {
+    quit() || RELOAD.load(Ordering::Relaxed)
+}
+
 unsafe extern "C" fn on_power() {
     POWER_OFF.store(true, Ordering::Relaxed);
     QUIT.store(true, Ordering::Relaxed);
@@ -60,15 +68,22 @@ unsafe extern "C" fn on_reset(_irq: u32, _ctx: *mut c_void) {
 
 const AGENDA_REFRESH: i64 = 300;
 const MAX_QUEUE: usize = 8;
+/// With the websocket up, a full fetch over HTTP only as a safety net.
+const LIVE_REFRESH: i64 = 120;
+/// Seconds between websocket attempts while it is down.
+const LIVE_RETRY: u32 = 10;
 
-/// What the worker and the screen share, under the lock.
+/// What the network threads and the screen share, under the lock.
 pub struct Shared {
     pub states: Vec<EntityState>,
     queue: VecDeque<(String, String)>,
-    /// Bumped by every press: a fetch that started before one is stale.
+    /// Bumped by every press and every live change: a fetch that started
+    /// before one is stale.
     action_gen: u32,
     status: String,
     ok: bool,
+    /// The websocket is up and subscribed.
+    live: bool,
     /// Wii time of the last good fetch.
     last_update: i64,
     agenda: Vec<Event>,
@@ -85,6 +100,7 @@ impl Shared {
             action_gen: 0,
             status: "Connecting...".into(),
             ok: false,
+            live: false,
             last_update: 0,
             agenda: Vec::new(),
             agenda_start: String::new(),
@@ -113,7 +129,7 @@ fn worker(cfg: Arc<Config>, shared: Arc<Mutex<Shared>>) {
     let mut agenda_day = String::new();
     let (mut fetch_soon, mut tz) = (true, None::<Tz>);
 
-    while !quit() && !RELOAD.load(Ordering::Relaxed) {
+    while !stopping() {
         // Home Assistant's time zone, for the clock and the agenda. Its
         // clock itself comes along with every answer.
         if tz.is_none() {
@@ -162,12 +178,16 @@ fn worker(cfg: Arc<Config>, shared: Arc<Mutex<Shared>>) {
             if let Err(e) = ha::call(&cfg, &service, &json) {
                 shared.lock().set_status(false, e.text());
             }
-            fetch_soon = true;
-            sys::sleep_ms(300); // let the state change land in HA
+            // Live, the change arrives by itself; else fetch it.
+            if !shared.lock().live {
+                fetch_soon = true;
+                sys::sleep_ms(300); // let the state change land in HA
+            }
             continue;
         }
 
-        if fetch_soon || sys::wii_time() - last_fetch >= cfg.refresh as i64 {
+        let every = if shared.lock().live { LIVE_REFRESH } else { cfg.refresh as i64 };
+        if fetch_soon || sys::wii_time() - last_fetch >= every {
             let gen = shared.lock().action_gen;
             let fresh = ha::fetch_states(&cfg);
             last_fetch = sys::wii_time();
@@ -187,6 +207,38 @@ fn worker(cfg: Arc<Config>, shared: Arc<Mutex<Shared>>) {
             }
         }
         sys::sleep_ms(100);
+    }
+}
+
+/// Keeps the websocket open; while it is down, worker() polls.
+fn live_worker(cfg: Arc<Config>, shared: Arc<Mutex<Shared>>) {
+    while !stopping() {
+        let result = ws::run(
+            &cfg,
+            &stopping,
+            &mut |live| shared.lock().live = live,
+            &mut |changes| {
+                let mut sh = shared.lock();
+                for (i, s) in changes {
+                    sh.states[i] = s;
+                }
+                // An HTTP fetch under way is older than this.
+                sh.action_gen = sh.action_gen.wrapping_add(1);
+                sh.last_update = sys::wii_time();
+            },
+        );
+        shared.lock().live = false;
+        // A refused token shows; other failures only turn the dot amber,
+        // as polling carries on.
+        if let Err(e @ ha::Error::Http(401)) = result {
+            shared.lock().set_status(false, e.text());
+        }
+        for _ in 0..LIVE_RETRY * 10 {
+            if stopping() {
+                return;
+            }
+            sys::sleep_ms(100);
+        }
     }
 }
 
@@ -377,6 +429,10 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
         let (cfg, shared) = (cfg.clone(), shared.clone());
         sys::Thread::spawn(256 * 1024, 40, move || worker(cfg, shared))
     };
+    let live_thread = {
+        let (cfg, shared) = (cfg.clone(), shared.clone());
+        sys::Thread::spawn(256 * 1024, 40, move || live_worker(cfg, shared))
+    };
 
     let rects: Vec<Rect> = layout::tiles(&cfg, g.width, g.height);
     let panel_y = layout::panel_y(g.height);
@@ -390,7 +446,7 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
         let pad = scan();
         let down = pad.down;
 
-        let (view, events, agenda_start, tz, status, ok, updated) = {
+        let (view, events, agenda_start, tz, status, ok, live, updated) = {
             let mut sh = shared.lock();
             if menu.tile.is_some() {
                 // The menu has the remote.
@@ -453,6 +509,7 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
                 sh.tz.clone(),
                 sh.status.clone(),
                 sh.ok,
+                sh.live,
                 sh.last_update,
             )
         };
@@ -462,7 +519,7 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
         for (i, &r) in rects.iter().enumerate() {
             draw_tile(g, &cfg, i, r, &v, i == selected, flash_tile == Some(i) && flash_frames > 0);
         }
-        let status = ui::Status { text: &status, ok, updated };
+        let status = ui::Status { text: &status, ok, live, updated };
         draw_bottom(g, &cfg, &view, &tz, ha::now(), sys::wii_time(), panel_y, &status);
         menu.draw(g, &cfg, &view);
         // 2: a screenshot, taken before the pointer is drawn.
@@ -481,6 +538,7 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
     }
     RELOAD.store(true, Ordering::Relaxed);
     thread.join();
+    live_thread.join();
     reload && !quit()
 }
 

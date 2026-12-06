@@ -1,6 +1,6 @@
 # Wii dashboard
 
-Home Assistant on the TV through a jailbroken Wii: lights, curtains, thermostat, speakers, weather and agenda as tiles, driven by the Wii Remote. Written in `no_std` Rust on top of libogc ([ogc-rs](https://github.com/rust-wii/ogc-rs)), drawing straight into the framebuffer. It updates itself over the air from Home Assistant.
+Home Assistant on the TV through a jailbroken Wii: lights, curtains, thermostat, speakers, weather and agenda as tiles, driven by the Wii Remote. Written in `no_std` Rust on top of libogc ([ogc-rs](https://github.com/rust-wii/ogc-rs)), drawing straight into the framebuffer. States arrive live over Home Assistant's websocket, and it updates itself over the air.
 
 ![The dashboard with the example dashboard.yaml](docs/screenshot.png)
 
@@ -138,11 +138,15 @@ If an update ever breaks, rename `boot-prev.dol` back to `boot.dol`.
 | time zone unknown, set timezone= | Add a POSIX rule to `config.ini`, e.g. `timezone=CET-1CEST,M3.5.0,M10.5.0/3` |
 | HTTP 404 on the dashboard | `wii-dashboard.yaml` is not in `/config/www/`, or HA has not served `/local/` yet: restart HA once after creating `www/` |
 | dashboard line N: … | Fix that line in the YAML and press A |
+| polling every 5s, with an amber dot | The websocket is down; states still update by polling. It tries again every 10 seconds |
+
+The dot bottom right shows the connection: blue means live over the websocket, amber means polling, `!` means Home Assistant cannot be reached.
 
 ## How it works
 
-- `core/` holds everything that does not touch the hardware (config and YAML parsing, layout, JSON, agenda, time zones, update checks) and is tested on the host with `cargo test -p dashboard-core`.
-- States come from `GET /api/states/<entity>`, every `refresh` seconds; the agenda from `calendar.get_events` every 5 minutes. Buttons are `POST /api/services/...` calls in a separate thread, so the picture never stalls.
+- `core/` holds everything that does not touch the hardware (config and YAML parsing, layout, JSON, agenda, time zones, update checks, the websocket protocol) and is tested on the host with `cargo test -p dashboard-core`.
+- States come in live over Home Assistant's websocket (`/api/websocket`, `subscribe_entities` on the dashboard's entities only), so a change shows within a second. A full fetch over HTTP still runs every 2 minutes as a safety net. When the websocket is down, the dashboard polls `GET /api/states/<entity>` every `refresh` seconds instead.
+- The agenda comes from `calendar.get_events` every 5 minutes. Buttons are `POST /api/services/...` calls. The network runs in two threads of its own, so the picture never stalls.
 - The time comes from Home Assistant, not from the Wii: UTC from the `Date` header of every answer, the time zone from `/api/config`.
 - The channel's forwarder jumps to `boot.dol` without reloading IOS, so the dashboard reloads IOS itself first; otherwise it cannot open the USB drive again.
 - Text is Comfortaa (SIL OFL, see [fonts/](fonts/)), rendered with [fontdue](https://github.com/mooman219/fontdue).
