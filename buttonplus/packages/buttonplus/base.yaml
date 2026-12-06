@@ -1,0 +1,255 @@
+# Button+ base module: everything every Button+ has, whatever modules are plugged in.
+#
+# vars:
+#   bar_count   number of bar modules (sizes the RGB LED chain, 4 LEDs per bar)
+#
+# The device config adds name, api, ota and wifi, the display package and one bar package
+# per bar. Everything shown on the screens, and the backlights, is set from Home Assistant.
+# When Home Assistant has the display backlight off, a press only wakes the screens.
+#
+# Pinout traced from the hardware (ESP32-S3-WROOM-1, 16 MB flash, no PSRAM):
+#   GPIO4        WS2812 chain through the bars, 4 LEDs per bar (left front, left wall,
+#                right front, right wall; checked on the device). The V1 display module
+#                has none in the chain.
+#   GPIO3        display module backlight (transistor, active low)
+#   GPIO46       bar backlights, all bars together (transistor, active low)
+#   GPIO47/48    I2C to the MCP23008 on each connector (J0..J3 = 0x20..0x23)
+#   GPIO35/36    SPI MOSI/SCK, shared by every display
+#   GPIO37       display D/C, shared
+#   GPIO1/2      I2C to the STS35 temperature sensor on the base
+
+substitutions:
+  # Main panel, checked on the device: an ST7789V driven by mipi_spi, rotated to landscape,
+  # colours not inverted, BGR. (The ILI9341 settings show a picture too, but with the
+  # wrong gamma: yellow looked brownish and grey bluish next to the bars.)
+  main_model: ST7789V
+  main_rotation: "90"
+  main_color_order: bgr
+  # On the bar module the left panel is mounted upside down compared to the right one
+  bar_rotation_left: "270"
+  bar_rotation_right: "90"
+  # A press while the screen is dark only wakes it, at this brightness (0..1) for this long
+  wake_brightness: "0.6"
+  wake_duration: 10s
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+logger:
+
+captive_portal:
+
+i2c:
+  - id: i2c_bus
+    sda: GPIO47
+    scl: GPIO48
+    scan: true
+  - id: i2c_sensor
+    sda: GPIO1
+    scl: GPIO2
+    scan: true
+
+spi:
+  id: spi_bus
+  clk_pin: GPIO36
+  mosi_pin: GPIO35
+
+# --- Backlights ----------------------------------------------------------------------
+# Home Assistant sets the backlights through the two light entities. On top of that a
+# button press on a dark screen wakes it (see buttonplus_wake): each PWM runs at the higher
+# of the light's level and the wake level, so neither overrides the other.
+
+globals:
+  - id: bp_main_level
+    type: float
+    initial_value: "0"
+  - id: bp_bar_level
+    type: float
+    initial_value: "0"
+  - id: bp_wake_level
+    type: float
+    initial_value: "0"
+
+output:
+  # Both backlight transistors are active low (checked on the device)
+  - platform: ledc
+    id: backlight_main_pwm
+    inverted: true
+    pin:
+      number: GPIO3
+      ignore_strapping_warning: true
+  - platform: ledc
+    id: backlight_bar_pwm
+    inverted: true
+    pin:
+      number: GPIO46
+      ignore_strapping_warning: true
+  - platform: template
+    id: backlight_main_out
+    type: float
+    write_action:
+      - lambda: |-
+          id(bp_main_level) = state;
+          id(backlight_main_pwm).set_level(std::max(state, id(bp_wake_level)));
+  - platform: template
+    id: backlight_bar_out
+    type: float
+    write_action:
+      - lambda: |-
+          id(bp_bar_level) = state;
+          id(backlight_bar_pwm).set_level(std::max(state, id(bp_wake_level)));
+
+light:
+  - platform: monochromatic
+    id: backlight_main
+    name: Display Backlight
+    output: backlight_main_out
+    # On at every boot; Home Assistant sets its own level once connected
+    restore_mode: ALWAYS_ON
+    default_transition_length: 300ms
+    web_server: { sorting_group_id: sg_lights, sorting_weight: 1 }
+  - platform: monochromatic
+    id: backlight_bar
+    name: Bar Backlight
+    output: backlight_bar_out
+    restore_mode: ALWAYS_ON
+    default_transition_length: 300ms
+    web_server: { sorting_group_id: sg_lights, sorting_weight: 2 }
+
+  # RGB LEDs of all bars, one chain; each bar package splits off its own four.
+  - platform: esp32_rmt_led_strip
+    id: bar_leds
+    internal: true
+    pin: GPIO4
+    num_leds: ${bar_count * 4}
+    chipset: WS2812
+    channel_colors: RGB  # checked on the device: GRB swaps red and green
+
+script:
+  # Light both screens at wake_brightness for wake_duration, then back to what Home
+  # Assistant set. Restarting it (another press while awake) extends the time.
+  - id: buttonplus_wake
+    mode: restart
+    then:
+      - lambda: |-
+          id(bp_wake_level) = ${wake_brightness};
+          id(backlight_main_pwm).set_level(std::max(id(bp_main_level), id(bp_wake_level)));
+          id(backlight_bar_pwm).set_level(std::max(id(bp_bar_level), id(bp_wake_level)));
+      - delay: ${wake_duration}
+      - lambda: |-
+          id(bp_wake_level) = 0;
+          id(backlight_main_pwm).set_level(id(bp_main_level));
+          id(backlight_bar_pwm).set_level(id(bp_bar_level));
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      id: ip_address
+      name: IP Address
+      entity_category: diagnostic
+      web_server: { sorting_group_id: sg_device }
+  # What this firmware was built with; the web page shows it as configuration
+  - platform: template
+    name: Module Base
+    icon: mdi:chip
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 1h
+    lambda: return {"ESP32-S3, ${bar_count} bar(s), wake ${wake_brightness} for ${wake_duration}"};
+    web_server: { sorting_group_id: sg_device }
+
+sensor:
+  - platform: sts3x
+    i2c_id: i2c_sensor
+    address: 0x4A
+    name: Temperature
+    update_interval: 60s
+    web_server: { sorting_group_id: sg_device }
+  - platform: wifi_signal
+    name: WiFi Signal
+    entity_category: diagnostic
+    update_interval: 60s
+    web_server: { sorting_group_id: sg_device }
+
+# Web interface on port 80: the entities in groups, and above them a panel (screen.js) with
+# this Button+'s configuration and a live drawing of its screens.
+web_server:
+  port: 80
+  version: 3
+  js_include: packages/buttonplus/screen.js
+  sorting_groups:
+    - { id: sg_screen, name: Screen texts, sorting_weight: 10 }
+    - { id: sg_buttons, name: Buttons, sorting_weight: 20 }
+    - { id: sg_lights, name: Lights, sorting_weight: 30 }
+    - { id: sg_device, name: Device, sorting_weight: 40 }
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+# Shared look, "nightstand": black, one warm accent, everything else quiet grey. A slot
+# whose value reads as on (buttonplus::is_on in icons.h) is drawn in the accent, one that
+# is off in grey. Texts from Home Assistant can hold accented letters and symbols such as
+# ° and %, so the text fonts carry the Latin Core glyph set.
+color:
+  - id: c_bg
+    hex: "000000"
+  - id: c_accent        # on: icon, label, the bar's underline; also the date and info icons
+    hex: "F2C14E"
+  - id: c_accent_dim    # the three-dot marks next to the buttons
+    hex: "7A6431"
+  - id: c_text          # clock, and the value of a slot that is on
+    hex: "FFFFFF"
+  - id: c_info          # the sensor values under the clock
+    hex: "CCCCCC"
+  - id: c_off_value     # value of a slot that is off
+    hex: "999999"
+  - id: c_off_label     # label of a slot that is off
+    hex: "777777"
+  - id: c_off           # icon of a slot that is off; the IP after boot
+    hex: "666666"
+  - id: c_rule          # the line above the display buttons
+    hex: "262626"
+
+font:
+  - id: f_tiny
+    file: { type: gfonts, family: Roboto, weight: regular }
+    size: 11
+  - id: f_clock
+    file: { type: gfonts, family: Roboto, weight: regular }
+    size: 84
+    glyphs: "0123456789:"
+  - id: f_value_small   # the sensor values under the clock
+    file: { type: gfonts, family: Roboto, weight: medium }
+    size: 18
+    glyphsets: [GF_Latin_Core]
+    ignore_missing_glyphs: true  # Roboto lacks 11 rare ones
+  - id: f_value_mid     # the value of a button slot
+    file: { type: gfonts, family: Roboto, weight: medium }
+    size: 16
+    glyphsets: [GF_Latin_Core]
+    ignore_missing_glyphs: true  # Roboto lacks 11 rare ones
+  - id: f_bar_label     # labels, and the date
+    file: { type: gfonts, family: Roboto, weight: regular }
+    size: 14
+    glyphsets: [GF_Latin_Core]
+    ignore_missing_glyphs: true  # Roboto lacks 11 rare ones
+  # Material Design Icons: only the glyphs listed in icons.h, which maps names to them.
+  # Keep these two lists the same as the table there.
+  - id: f_icon
+    file: &mdi_font
+      type: web
+      url: https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/fonts/materialdesignicons-webfont.ttf
+    size: 22
+    glyphs: &mdi_glyphs ["\U000F0004", "\U000F001B", "\U000F1099", "\U000F0D44", "\U000F0020", "\U000F004D", "\U000F0054", "\U000F0079", "\U000F02E3", "\U000F009A", "\U000F00AC", "\U000F00ED", "\U000F010B", "\U000F07AE", "\U000F1797", "\U000F0769", "\U000F012C", "\U000F0140", "\U000F0143", "\U000F0150", "\U000F0156", "\U000F0176", "\U000F0493", "\U000F1846", "\U000F081A", "\U000F081B", "\U000F081C", "\U000F0210", "\U000F081D", "\U000F0238", "\U000F0241", "\U000F08DD", "\U000F06D9", "\U000F02D1", "\U000F02DC", "\U000F06A1", "\U000F06B5", "\U000F032A", "\U000F1051", "\U000F0335", "\U000F1253", "\U000F0E4F", "\U000F033E", "\U000F033F", "\U000F0374", "\U000F0D91", "\U000F075A", "\U000F03E4", "\U000F040A", "\U000F0415", "\U000F0425", "\U000F0902", "\U000F0438", "\U000F0AD8", "\U000F070D", "\U000F09A0", "\U000F04AD", "\U000F04AE", "\U000F04B2", "\U000F0717", "\U000F04B9", "\U000F04C3", "\U000F04CE", "\U000F04DB", "\U000F0502", "\U000F050F", "\U000F0393", "\U000F051B", "\U000F0521", "\U000F0522", "\U000F057E", "\U000F0581", "\U000F072A", "\U000F058E", "\U000F0590", "\U000F0594", "\U000F0597", "\U000F0599", "\U000F05A9", "\U000F111C", "\U000F111E"]
+  - id: f_icon_small
+    file: *mdi_font
+    size: 17
+    glyphs: *mdi_glyphs
+
+esphome:
+  includes:
+    - packages/buttonplus/icons.h

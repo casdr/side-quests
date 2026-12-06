@@ -1,0 +1,167 @@
+# Button+ display module: 320x240 display and two buttons ("Display Left/Right").
+#
+# vars:
+#   address   I2C address of the module's MCP23008 (connector J0..J3 = 0x20..0x23)
+#
+# Fixed "nightstand" layout; Home Assistant fills the texts:
+#   +---------------------------------------------+
+#   | ip                                          |
+#   |                 CLOCK                       |
+#   |             Saturday 6 December             |
+#   |       [i] Info 1 Value   [i] Info 2 Value   |
+#   | ___________________________________________ |
+#   | [i] Disp. Left Label  Display Right Label [i] |
+#   |     Disp. Left Value  Display Right Value     |
+#   +---------------------------------------------+
+# The info items show only icon and value (the labels are for the web page). A button slot
+# whose value reads as on is drawn in the accent colour, one that is off in grey.
+# The clock and date come from Home Assistant's time; the IP from the device, shown only
+# for the first 30 seconds after boot.
+#
+# Display module MCP23008: GP0/GP1/GP7 backlight cathodes, GP2 right button, GP5 CS, GP6 left button
+
+mcp23008:
+  - id: display_io
+    i2c_id: i2c_bus
+    address: ${address}
+
+packages:
+  left_button: !include
+    file: button.yaml
+    vars: { id: display_left, name: "Display Left", expander: display_io, pin: 6 }
+  right_button: !include
+    file: button.yaml
+    vars: { id: display_right, name: "Display Right", expander: display_io, pin: 2 }
+  info_1: !include
+    file: slot.yaml
+    vars: { id: info_1, name: "Info 1", display: main_display }
+  info_2: !include
+    file: slot.yaml
+    vars: { id: info_2, name: "Info 2", display: main_display }
+  left_slot: !include
+    file: slot.yaml
+    vars: { id: display_left, name: "Display Left", display: main_display }
+  right_slot: !include
+    file: slot.yaml
+    vars: { id: display_right, name: "Display Right", display: main_display }
+
+text_sensor:
+  - platform: template
+    name: Module Display
+    icon: mdi:monitor
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 1h
+    lambda: return {"320x240 ${main_model} at ${address}, rotation ${main_rotation}"};
+    web_server: { sorting_group_id: sg_device }
+
+switch:
+  # The backlight LEDs switch to ground through the MCP23008.
+  # Kept on; brightness is set with the PWM on GPIO3.
+  - platform: gpio
+    id: backlight_main_cathode_0
+    internal: true
+    restore_mode: ALWAYS_ON
+    pin: { mcp23xxx: display_io, number: 0, mode: { output: true }, inverted: true }
+  - platform: gpio
+    id: backlight_main_cathode_1
+    internal: true
+    restore_mode: ALWAYS_ON
+    pin: { mcp23xxx: display_io, number: 1, mode: { output: true }, inverted: true }
+  - platform: gpio
+    id: backlight_main_cathode_7
+    internal: true
+    restore_mode: ALWAYS_ON
+    pin: { mcp23xxx: display_io, number: 7, mode: { output: true }, inverted: true }
+
+display:
+  # The panel is an ST7789V (native 240x320 portrait), driven with its own init sequence
+  # so its gamma matches the bars. Unlike on the V2 panel, inversion stays off here
+  # (on showed every colour's complement). A quarter-screen buffer at 16 bit (37.5 kB) keeps RAM free; the lambda
+  # then runs once per quarter.
+  - platform: mipi_spi
+    id: main_display
+    model: ST7789V
+    spi_id: spi_bus
+    dc_pin:
+      number: GPIO37
+      allow_other_uses: true
+    cs_pin: { mcp23xxx: display_io, number: 5 }
+    rotation: ${main_rotation}
+    invert_colors: false
+    color_order: ${main_color_order}
+    buffer_size: 25%
+    update_interval: 10s
+    lambda: |-
+      const int W = 320;
+      it.fill(id(c_bg));
+      // Three-dot marks next to the buttons
+      for (int i = 0; i < 3; i++) {
+        it.filled_circle(7, 195 + i * 7, 2, id(c_accent_dim));
+        it.filled_circle(W - 7, 195 + i * 7, 2, id(c_accent_dim));
+      }
+
+      // IP only for the first 30 s after boot (the 10 s redraw clears it by 40 s at most)
+      if (millis() < 30000)
+        it.print(18, 3, id(f_tiny), id(c_off), id(ip_address).state.c_str());
+
+      // Clock and date, centred
+      auto now = id(ha_time).now();
+      if (now.is_valid()) {
+        it.strftime(W / 2, 22, id(f_clock), id(c_text), TextAlign::TOP_CENTER, "%H:%M", now);
+        std::string date =
+            now.strftime("%A ") + std::to_string(now.day_of_month) + now.strftime(" %B");
+        it.print(W / 2, 116, id(f_bar_label), id(c_accent), TextAlign::TOP_CENTER, date.c_str());
+      }
+
+      // The two sensor values on one centred line: icon, value, a gap, icon, value.
+      // Measure first, then draw from the left edge of the whole line.
+      const int GAP = 24, ICON_GAP = 5;
+      const char *glyph[2] = {buttonplus::icon(id(info_1_icon).state),
+                              buttonplus::icon(id(info_2_icon).state)};
+      const std::string *value[2] = {&id(info_1_value).state, &id(info_2_value).state};
+      int iw[2] = {0, 0}, vw[2] = {0, 0}, total = 0, used = 0, bx, by, bw, bh;
+      for (int i = 0; i < 2; i++) {
+        if (value[i]->empty()) continue;
+        if (*glyph[i]) {
+          it.get_text_bounds(0, 0, glyph[i], id(f_icon_small), TextAlign::TOP_LEFT, &bx, &by, &bw, &bh);
+          iw[i] = bw + ICON_GAP;
+        }
+        it.get_text_bounds(0, 0, value[i]->c_str(), id(f_value_small), TextAlign::TOP_LEFT, &bx, &by, &bw, &bh);
+        vw[i] = bw;
+        total += (used++ ? GAP : 0) + iw[i] + vw[i];
+      }
+      int x = (W - total) / 2;
+      used = 0;
+      for (int i = 0; i < 2; i++) {
+        if (value[i]->empty()) continue;
+        if (used++) x += GAP;
+        if (*glyph[i]) it.print(x, 148, id(f_icon_small), id(c_accent), glyph[i]);
+        x += iw[i];
+        it.print(x, 147, id(f_value_small), id(c_info), value[i]->c_str());
+        x += vw[i];
+      }
+      it.horizontal_line(20, 176, W - 40, id(c_rule));
+
+      // Bottom: what the two display buttons do, against the outer edges by the buttons,
+      // in the accent when on and grey when off
+      auto button = [&](bool left, const std::string &label, const std::string &value,
+                        const std::string &icon) {
+        const bool on = buttonplus::is_on(value);
+        const char *g = buttonplus::icon(icon);
+        const int edge = left ? 20 : W - 20;
+        const TextAlign align = left ? TextAlign::TOP_LEFT : TextAlign::TOP_RIGHT;
+        int tx = edge;
+        if (*g) {
+          it.print(edge, 192, id(f_icon), on ? id(c_accent) : id(c_off), align, g);
+          tx += left ? 30 : -30;
+        }
+        it.print(tx, 187, id(f_bar_label), on ? id(c_accent) : id(c_off_label), align,
+                 label.c_str());
+        it.print(tx, 206, id(f_value_mid), on ? id(c_text) : id(c_off_value), align,
+                 value.c_str());
+      };
+      button(true, id(display_left_label).state, id(display_left_value).state,
+             id(display_left_icon).state);
+      button(false, id(display_right_label).state, id(display_right_value).state,
+             id(display_right_icon).state);

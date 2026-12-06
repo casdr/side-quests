@@ -1,0 +1,511 @@
+blueprint:
+  name: ButtonPlus device
+  description: >-
+    A whole Button+ running the ESPHome firmware from side-quests/buttonplus in one
+    automation: up to six buttons (press, double press and long press) with their title
+    and status on the screen, up to two sensor values on the display module, and the
+    backlight brightness. Pick each button's event entity ("Display Left", "Bar 1 Right",
+    ...); its Label, Value and Icon texts are found from it. Everything is pushed again when
+    the Button+ reconnects, when Home Assistant starts and when automations are reloaded;
+    statuses and sensor values are pushed when their entity changes. The clock and date
+    come from the Button+ itself.
+  domain: automation
+  author: Cas de Reuver
+  source_url: https://github.com/casdr/side-quests/blob/main/buttonplus/blueprint/buttonplus_device.yaml
+  homeassistant:
+    min_version: 2026.7.0
+  input:
+    device:
+      name: Device
+      icon: mdi:gesture-tap-button
+      input:
+        backlights:
+          name: Backlights
+          description: The Button+'s Display Backlight and Bar Backlight lights.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: light
+                  integration: esphome
+        brightness_entity:
+          name: Brightness follows entity
+          description: Optional. Backlight brightness is set from this entity's on/off state.
+          default: []
+          selector:
+            entity: {}
+        brightness_on:
+          name: Brightness when on
+          default: 100
+          selector:
+            number: { min: 0, max: 100, unit_of_measurement: "%", step: 1, mode: slider }
+        brightness_off:
+          name: Brightness when off
+          default: 0
+          selector:
+            number: { min: 0, max: 100, unit_of_measurement: "%", step: 1, mode: slider }
+
+    button_a: &button_section
+      name: Button A
+      icon: mdi:alpha-a-box-outline
+      collapsed: true
+      input:
+        a_button: &button_input
+          name: Button
+          description: The button's event entity, e.g. "Display Left" or "Bar 1 Right". Empty = not used.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: event
+                  integration: esphome
+        a_title: &title_input
+          name: Title
+          description: Shown as the label above the status.
+          default: ""
+          selector:
+            text: {}
+        a_entity: &entity_input
+          name: Status follows entity
+          default: []
+          selector:
+            entity: {}
+        a_on_states: &on_states_input
+          name: States that count as on
+          default: ["on"]
+          selector:
+            text:
+              multiple: true
+        a_text_on: &text_on_input
+          name: Status text when on
+          default: "On"
+          selector:
+            text: {}
+        a_text_off: &text_off_input
+          name: Status text when off
+          default: "Off"
+          selector:
+            text: {}
+        a_icon_on: &icon_on_input
+          name: Icon
+          description: >-
+            Shown with the texts; when on, if a status entity is set. Only the icons in the
+            firmware's icons.h can be drawn (lightbulb, fan, radiator, music, bed, ...).
+          default: ""
+          selector:
+            icon: {}
+        a_icon_off: &icon_off_input
+          name: Icon when off
+          description: Empty = the same icon as when on.
+          default: ""
+          selector:
+            icon: {}
+        a_icon_entity: &icon_entity_input
+          name: Icon follows entity
+          description: >-
+            Optional. Pick the on or off icon from this entity instead of the status
+            entity, with the same "states that count as on".
+          default: []
+          selector:
+            entity: {}
+        a_click: &click_input
+          name: Press actions
+          default: []
+          selector:
+            action: {}
+        a_double: &double_input
+          name: Double press actions
+          description: A single press waits 300 ms for a second one.
+          default: []
+          selector:
+            action: {}
+        a_long: &long_input
+          name: Long press actions
+          description: Fires once, after holding 600 ms.
+          default: []
+          selector:
+            action: {}
+    button_b:
+      <<: *button_section
+      name: Button B
+      icon: mdi:alpha-b-box-outline
+      input:
+        b_button: *button_input
+        b_title: *title_input
+        b_entity: *entity_input
+        b_on_states: *on_states_input
+        b_text_on: *text_on_input
+        b_text_off: *text_off_input
+        b_icon_on: *icon_on_input
+        b_icon_off: *icon_off_input
+        b_icon_entity: *icon_entity_input
+        b_click: *click_input
+        b_double: *double_input
+        b_long: *long_input
+    button_c:
+      <<: *button_section
+      name: Button C
+      icon: mdi:alpha-c-box-outline
+      input:
+        c_button: *button_input
+        c_title: *title_input
+        c_entity: *entity_input
+        c_on_states: *on_states_input
+        c_text_on: *text_on_input
+        c_text_off: *text_off_input
+        c_icon_on: *icon_on_input
+        c_icon_off: *icon_off_input
+        c_icon_entity: *icon_entity_input
+        c_click: *click_input
+        c_double: *double_input
+        c_long: *long_input
+    button_d:
+      <<: *button_section
+      name: Button D
+      icon: mdi:alpha-d-box-outline
+      input:
+        d_button: *button_input
+        d_title: *title_input
+        d_entity: *entity_input
+        d_on_states: *on_states_input
+        d_text_on: *text_on_input
+        d_text_off: *text_off_input
+        d_icon_on: *icon_on_input
+        d_icon_off: *icon_off_input
+        d_icon_entity: *icon_entity_input
+        d_click: *click_input
+        d_double: *double_input
+        d_long: *long_input
+    button_e:
+      <<: *button_section
+      name: Button E
+      icon: mdi:alpha-e-box-outline
+      input:
+        e_button: *button_input
+        e_title: *title_input
+        e_entity: *entity_input
+        e_on_states: *on_states_input
+        e_text_on: *text_on_input
+        e_text_off: *text_off_input
+        e_icon_on: *icon_on_input
+        e_icon_off: *icon_off_input
+        e_icon_entity: *icon_entity_input
+        e_click: *click_input
+        e_double: *double_input
+        e_long: *long_input
+    button_f:
+      <<: *button_section
+      name: Button F
+      icon: mdi:alpha-f-box-outline
+      input:
+        f_button: *button_input
+        f_title: *title_input
+        f_entity: *entity_input
+        f_on_states: *on_states_input
+        f_text_on: *text_on_input
+        f_text_off: *text_off_input
+        f_icon_on: *icon_on_input
+        f_icon_off: *icon_off_input
+        f_icon_entity: *icon_entity_input
+        f_click: *click_input
+        f_double: *double_input
+        f_long: *long_input
+
+    sensors:
+      name: Sensor values on the display
+      icon: mdi:thermometer
+      collapsed: true
+      input:
+        s1_text: &sensor_text_input
+          name: Sensor 1 place
+          description: The Button+'s "Info 1 Value" text entity; its Label text is found from it.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: text
+                  integration: esphome
+        s1_entity: &sensor_entity_input
+          name: Sensor 1 entity
+          default: []
+          selector:
+            entity: {}
+        s1_label: &sensor_label_input
+          name: Sensor 1 label
+          default: ""
+          selector:
+            text: {}
+        s1_show_unit: &sensor_show_unit_input
+          name: Sensor 1 show unit
+          default: true
+          selector:
+            boolean: {}
+        s1_unit: &sensor_unit_input
+          name: Sensor 1 unit
+          description: Empty = the entity's own unit.
+          default: ""
+          selector:
+            text: {}
+        s1_icon: &sensor_icon_input
+          name: Sensor 1 icon
+          description: Shown before the label. Only icons in the firmware's icons.h.
+          default: ""
+          selector:
+            icon: {}
+        s2_text:
+          <<: *sensor_text_input
+          name: Sensor 2 place
+          description: The Button+'s "Info 2 Value" text entity.
+        s2_entity:
+          <<: *sensor_entity_input
+          name: Sensor 2 entity
+        s2_label:
+          <<: *sensor_label_input
+          name: Sensor 2 label
+        s2_show_unit:
+          <<: *sensor_show_unit_input
+          name: Sensor 2 show unit
+        s2_unit:
+          <<: *sensor_unit_input
+          name: Sensor 2 unit
+        s2_icon:
+          <<: *sensor_icon_input
+          name: Sensor 2 icon
+
+mode: queued
+max: 25
+max_exceeded: silent
+
+trigger_variables:
+  a_button: !input a_button
+  b_button: !input b_button
+  c_button: !input c_button
+  d_button: !input d_button
+  e_button: !input e_button
+  f_button: !input f_button
+
+variables:
+  backlights: !input backlights
+  brightness_entity: !input brightness_entity
+  brightness_on: !input brightness_on
+  brightness_off: !input brightness_off
+  slots:
+    - { button: !input a_button, title: !input a_title, entity: !input a_entity, on_states: !input a_on_states, text_on: !input a_text_on, text_off: !input a_text_off, icon_on: !input a_icon_on, icon_off: !input a_icon_off, icon_entity: !input a_icon_entity }
+    - { button: !input b_button, title: !input b_title, entity: !input b_entity, on_states: !input b_on_states, text_on: !input b_text_on, text_off: !input b_text_off, icon_on: !input b_icon_on, icon_off: !input b_icon_off, icon_entity: !input b_icon_entity }
+    - { button: !input c_button, title: !input c_title, entity: !input c_entity, on_states: !input c_on_states, text_on: !input c_text_on, text_off: !input c_text_off, icon_on: !input c_icon_on, icon_off: !input c_icon_off, icon_entity: !input c_icon_entity }
+    - { button: !input d_button, title: !input d_title, entity: !input d_entity, on_states: !input d_on_states, text_on: !input d_text_on, text_off: !input d_text_off, icon_on: !input d_icon_on, icon_off: !input d_icon_off, icon_entity: !input d_icon_entity }
+    - { button: !input e_button, title: !input e_title, entity: !input e_entity, on_states: !input e_on_states, text_on: !input e_text_on, text_off: !input e_text_off, icon_on: !input e_icon_on, icon_off: !input e_icon_off, icon_entity: !input e_icon_entity }
+    - { button: !input f_button, title: !input f_title, entity: !input f_entity, on_states: !input f_on_states, text_on: !input f_text_on, text_off: !input f_text_off, icon_on: !input f_icon_on, icon_off: !input f_icon_off, icon_entity: !input f_icon_entity }
+  sensor_slots:
+    - { text: !input s1_text, entity: !input s1_entity, label: !input s1_label, show_unit: !input s1_show_unit, unit: !input s1_unit, icon: !input s1_icon }
+    - { text: !input s2_text, entity: !input s2_entity, label: !input s2_label, show_unit: !input s2_show_unit, unit: !input s2_unit, icon: !input s2_icon }
+
+triggers:
+  # Presses, per button and kind
+  - &press_trigger
+    trigger: event.received
+    target: { entity_id: !input a_button }
+    options: { event_type: [press] }
+    id: a_press
+    enabled: "{{ a_button | length > 0 }}"
+  - { <<: *press_trigger, options: { event_type: [double_press] }, id: a_double }
+  - { <<: *press_trigger, options: { event_type: [long_press] }, id: a_long }
+  - &press_trigger_b
+    trigger: event.received
+    target: { entity_id: !input b_button }
+    options: { event_type: [press] }
+    id: b_press
+    enabled: "{{ b_button | length > 0 }}"
+  - { <<: *press_trigger_b, options: { event_type: [double_press] }, id: b_double }
+  - { <<: *press_trigger_b, options: { event_type: [long_press] }, id: b_long }
+  - &press_trigger_c
+    trigger: event.received
+    target: { entity_id: !input c_button }
+    options: { event_type: [press] }
+    id: c_press
+    enabled: "{{ c_button | length > 0 }}"
+  - { <<: *press_trigger_c, options: { event_type: [double_press] }, id: c_double }
+  - { <<: *press_trigger_c, options: { event_type: [long_press] }, id: c_long }
+  - &press_trigger_d
+    trigger: event.received
+    target: { entity_id: !input d_button }
+    options: { event_type: [press] }
+    id: d_press
+    enabled: "{{ d_button | length > 0 }}"
+  - { <<: *press_trigger_d, options: { event_type: [double_press] }, id: d_double }
+  - { <<: *press_trigger_d, options: { event_type: [long_press] }, id: d_long }
+  - &press_trigger_e
+    trigger: event.received
+    target: { entity_id: !input e_button }
+    options: { event_type: [press] }
+    id: e_press
+    enabled: "{{ e_button | length > 0 }}"
+  - { <<: *press_trigger_e, options: { event_type: [double_press] }, id: e_double }
+  - { <<: *press_trigger_e, options: { event_type: [long_press] }, id: e_long }
+  - &press_trigger_f
+    trigger: event.received
+    target: { entity_id: !input f_button }
+    options: { event_type: [press] }
+    id: f_press
+    enabled: "{{ f_button | length > 0 }}"
+  - { <<: *press_trigger_f, options: { event_type: [double_press] }, id: f_double }
+  - { <<: *press_trigger_f, options: { event_type: [long_press] }, id: f_long }
+
+  # The Button+ came back (its buttons were unavailable while it was away)
+  - trigger: state
+    entity_id: !input a_button
+    from: unavailable
+    id: connect
+    enabled: "{{ a_button | length > 0 }}"
+
+  - trigger: homeassistant
+    event: start
+    id: sync
+  - trigger: event
+    event_type: automation_reloaded
+    id: sync
+
+  - { trigger: state, entity_id: !input a_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input b_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input c_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input d_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input e_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input f_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input a_icon_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input b_icon_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input c_icon_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input d_icon_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input e_icon_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input f_icon_entity, to: null, id: status }
+  - { trigger: state, entity_id: !input s1_entity, to: null, id: sensor }
+  - { trigger: state, entity_id: !input s2_entity, to: null, id: sensor }
+  - { trigger: state, entity_id: !input brightness_entity, to: null, id: brightness }
+
+actions:
+  - choose:
+      - { conditions: [{ condition: trigger, id: a_press }], sequence: !input a_click }
+      - { conditions: [{ condition: trigger, id: a_double }], sequence: !input a_double }
+      - { conditions: [{ condition: trigger, id: a_long }], sequence: !input a_long }
+      - { conditions: [{ condition: trigger, id: b_press }], sequence: !input b_click }
+      - { conditions: [{ condition: trigger, id: b_double }], sequence: !input b_double }
+      - { conditions: [{ condition: trigger, id: b_long }], sequence: !input b_long }
+      - { conditions: [{ condition: trigger, id: c_press }], sequence: !input c_click }
+      - { conditions: [{ condition: trigger, id: c_double }], sequence: !input c_double }
+      - { conditions: [{ condition: trigger, id: c_long }], sequence: !input c_long }
+      - { conditions: [{ condition: trigger, id: d_press }], sequence: !input d_click }
+      - { conditions: [{ condition: trigger, id: d_double }], sequence: !input d_double }
+      - { conditions: [{ condition: trigger, id: d_long }], sequence: !input d_long }
+      - { conditions: [{ condition: trigger, id: e_press }], sequence: !input e_click }
+      - { conditions: [{ condition: trigger, id: e_double }], sequence: !input e_double }
+      - { conditions: [{ condition: trigger, id: e_long }], sequence: !input e_long }
+      - { conditions: [{ condition: trigger, id: f_press }], sequence: !input f_click }
+      - { conditions: [{ condition: trigger, id: f_double }], sequence: !input f_double }
+      - { conditions: [{ condition: trigger, id: f_long }], sequence: !input f_long }
+
+      - alias: Push texts and brightness (connect, start, reload, status or sensor change)
+        conditions:
+          - condition: trigger
+            id: [connect, sync, status, sensor, brightness]
+        sequence:
+          - alias: Button titles and statuses
+            if:
+              - condition: trigger
+                id: [connect, sync, status]
+            then:
+              - repeat:
+                  for_each: "{{ slots | selectattr('button', 'string') | rejectattr('button', 'eq', '') | list }}"
+                  sequence:
+                    - variables:
+                        base: "{{ 'text.' ~ repeat.item.button.split('.')[1] }}"
+                        has_entity: "{{ repeat.item.entity is string and repeat.item.entity != '' }}"
+                        status: >-
+                          {% if has_entity %}{% set s = states(repeat.item.entity) %}{{
+                          '-' if s in ['unavailable', 'unknown'] else (repeat.item.text_on
+                          if s in repeat.item.on_states else repeat.item.text_off) }}{% endif %}
+                        icon: >-
+                          {% set ent = repeat.item.icon_entity if repeat.item.icon_entity is string
+                          and repeat.item.icon_entity != '' else (repeat.item.entity if has_entity else '') %}{%
+                          set off = repeat.item.icon_off if repeat.item.icon_off else repeat.item.icon_on %}{{
+                          off if ent != '' and states(ent) not in repeat.item.on_states
+                          else repeat.item.icon_on }}
+                    - if:
+                        - condition: template
+                          value_template: "{{ trigger.id != 'status' }}"
+                      then:
+                        - action: text.set_value
+                          continue_on_error: true
+                          target: { entity_id: "{{ base ~ '_label' }}" }
+                          data: { value: "{{ (repeat.item.title | string)[:24] }}" }
+                    - if:
+                        - condition: template
+                          value_template: "{{ has_entity }}"
+                      then:
+                        - action: text.set_value
+                          continue_on_error: true
+                          target: { entity_id: "{{ base ~ '_value' }}" }
+                          data: { value: "{{ (status | string)[:24] }}" }
+                    - action: text.set_value
+                      continue_on_error: true
+                      target: { entity_id: "{{ base ~ '_icon' }}" }
+                      data: { value: "{{ (icon | string)[:32] }}" }
+
+          - alias: Sensor values
+            if:
+              - condition: trigger
+                id: [connect, sync, sensor]
+            then:
+              - repeat:
+                  for_each: "{{ sensor_slots | selectattr('text', 'string') | rejectattr('text', 'eq', '') | list }}"
+                  sequence:
+                    - variables:
+                        has_entity: "{{ repeat.item.entity is string and repeat.item.entity != '' }}"
+                        unit: >-
+                          {% if not repeat.item.show_unit %}{% elif repeat.item.unit != '' %}{{
+                          repeat.item.unit }}{% elif has_entity %}{{ state_attr(repeat.item.entity,
+                          'unit_of_measurement') or '' }}{% endif %}
+                        value: >-
+                          {% if has_entity %}{% set s = states(repeat.item.entity, rounded=True) %}{{
+                          '-' if s in ['unavailable', 'unknown'] else s ~ ('' if unit == '' or
+                          unit[0] in '°%' else ' ') ~ unit }}{% endif %}
+                    - if:
+                        - condition: template
+                          value_template: "{{ trigger.id != 'sensor' }}"
+                      then:
+                        - action: text.set_value
+                          continue_on_error: true
+                          target: { entity_id: "{{ repeat.item.text | regex_replace('_value$', '_label') }}" }
+                          data: { value: "{{ (repeat.item.label | string)[:24] }}" }
+                        - action: text.set_value
+                          continue_on_error: true
+                          target: { entity_id: "{{ repeat.item.text | regex_replace('_value$', '_icon') }}" }
+                          data: { value: "{{ (repeat.item.icon | string)[:32] }}" }
+                    - if:
+                        - condition: template
+                          value_template: "{{ has_entity }}"
+                      then:
+                        - action: text.set_value
+                          continue_on_error: true
+                          target: { entity_id: "{{ repeat.item.text }}" }
+                          data: { value: "{{ (value | string)[:24] }}" }
+
+          - alias: Brightness
+            if:
+              - condition: trigger
+                id: [connect, sync, brightness]
+              - condition: template
+                value_template: >-
+                  {{ backlights | length > 0 and brightness_entity is string and brightness_entity != '' }}
+            then:
+              - variables:
+                  pct: "{{ brightness_on if is_state(brightness_entity, 'on') else brightness_off }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ pct | int > 0 }}"
+                then:
+                  - action: light.turn_on
+                    target: { entity_id: "{{ backlights }}" }
+                    data: { brightness_pct: "{{ pct }}" }
+                else:
+                  - action: light.turn_off
+                    target: { entity_id: "{{ backlights }}" }

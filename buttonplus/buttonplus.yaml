@@ -1,0 +1,40 @@
+# A Button+ with the display module on J2 and one bar on J3, running ESPHome instead of
+# the stock firmware. The hardware lives in packages/buttonplus/; everything shown on the
+# screens, the backlights and what the buttons do are set from Home Assistant.
+#
+# Change the addresses to the connectors your modules sit on (J0..J3 = 0x20..0x23), and
+# add one bar package per extra bar, numbered in LED-chain order.
+
+substitutions:
+  name: buttonplus
+  friendly_name: Button+
+
+packages:
+  base: !include
+    file: packages/buttonplus/base.yaml
+    vars: { bar_count: 1 }
+  display: !include
+    file: packages/buttonplus/display.yaml
+    vars: { address: "0x22" }
+  bar1: !include
+    file: packages/buttonplus/bar.yaml
+    vars: { n: 1, address: "0x23" }
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+api:
+  encryption:
+    key: !secret buttonplus_api_key
+
+ota:
+  - platform: esphome
+    encryption: {}  # reuses the api key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Button+"
+    password: !secret buttonplus_ap_password

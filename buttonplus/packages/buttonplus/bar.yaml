@@ -1,0 +1,135 @@
+# One Button+ bar module: two 160x80 displays, two buttons and four RGB LEDs.
+# Include it once per bar, numbered from 1 in the order the bars sit in the LED chain.
+#
+# vars:
+#   n         bar number, used in ids and names ("Bar 1 Left")
+#   address   I2C address of the bar's MCP23008 (connector J0..J3 = 0x20..0x23)
+#
+# Entities: events "Bar n Left/Right", texts "Bar n Left/Right Label/Value" that
+# Home Assistant fills, and lights "Bar n Left/Right LED Front/Wall".
+#
+# Needs base.yaml (buses, the bar_leds strip, colours, fonts, bar rotations).
+#
+# Bar module MCP23008: GP1 CS right, GP2 right button, GP5 CS left, GP6 left button
+
+mcp23008:
+  - id: bar${n}_io
+    i2c_id: i2c_bus
+    address: ${address}
+
+packages:
+  left_button: !include
+    file: button.yaml
+    vars: { id: "bar${n}_left", name: "Bar ${n} Left", expander: "bar${n}_io", pin: 6 }
+  right_button: !include
+    file: button.yaml
+    vars: { id: "bar${n}_right", name: "Bar ${n} Right", expander: "bar${n}_io", pin: 2 }
+  left_slot: !include
+    file: slot.yaml
+    vars: { id: "bar${n}_left", name: "Bar ${n} Left", display: "bar${n}_left_display" }
+  right_slot: !include
+    file: slot.yaml
+    vars: { id: "bar${n}_right", name: "Bar ${n} Right", display: "bar${n}_right_display" }
+
+text_sensor:
+  - platform: template
+    name: Module Bar ${n}
+    icon: mdi:view-split-vertical
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 1h
+    lambda: return {"2x 160x80 ST7735 at ${address}, LEDs ${(n - 1) * 4}-${(n - 1) * 4 + 3}"};
+    web_server:
+      sorting_group_id: sg_device
+
+light:
+  - platform: partition
+    name: Bar ${n} Left LED Front
+    segments: [{ id: bar_leds, from: "${(n - 1) * 4}", to: "${(n - 1) * 4}" }]
+    web_server:
+      sorting_group_id: sg_lights
+  - platform: partition
+    name: Bar ${n} Left LED Wall
+    segments: [{ id: bar_leds, from: "${(n - 1) * 4 + 1}", to: "${(n - 1) * 4 + 1}" }]
+    web_server:
+      sorting_group_id: sg_lights
+  - platform: partition
+    name: Bar ${n} Right LED Front
+    segments: [{ id: bar_leds, from: "${(n - 1) * 4 + 2}", to: "${(n - 1) * 4 + 2}" }]
+    web_server:
+      sorting_group_id: sg_lights
+  - platform: partition
+    name: Bar ${n} Right LED Wall
+    segments: [{ id: bar_leds, from: "${(n - 1) * 4 + 3}", to: "${(n - 1) * 4 + 3}" }]
+    web_server:
+      sorting_group_id: sg_lights
+
+display:
+  # 160x80 panels, 80x160 native and rotated
+  - platform: ili9xxx
+    id: bar${n}_left_display
+    model: ST7735
+    spi_id: spi_bus
+    dc_pin:
+      number: GPIO37
+      allow_other_uses: true
+    cs_pin:
+      mcp23xxx: bar${n}_io
+      number: 5
+    color_order: bgr
+    dimensions:
+      width: 80
+      height: 160
+      offset_width: 24
+    rotation: ${bar_rotation_left}
+    invert_colors: false
+    update_interval: 60s
+    lambda: |-
+      // Outer edge on the left: the three-dot mark next to the button. Icon, label and
+      // value stacked in the middle; when on in the accent with a short line under it,
+      // when off in grey.
+      it.fill(id(c_bg));
+      for (int i = 0; i < 3; i++) it.filled_circle(6, 33 + i * 7, 2, id(c_accent_dim));
+      const std::string &value = id(bar${n}_left_value).state;
+      const bool on = buttonplus::is_on(value);
+      const char *g = buttonplus::icon(id(bar${n}_left_icon).state);
+      const int cx = 88, y = *g ? 36 : 20;
+      if (*g) it.print(cx, 8, id(f_icon), on ? id(c_accent) : id(c_off), TextAlign::TOP_CENTER, g);
+      it.print(cx, y, id(f_bar_label), on ? id(c_accent) : id(c_off_label), TextAlign::TOP_CENTER,
+               id(bar${n}_left_label).state.c_str());
+      it.print(cx, y + 18, id(f_value_mid), on ? id(c_text) : id(c_off_value),
+               TextAlign::TOP_CENTER, value.c_str());
+      if (on) it.filled_rectangle(cx - 14, 76, 28, 3, id(c_accent));
+
+  - platform: ili9xxx
+    id: bar${n}_right_display
+    model: ST7735
+    spi_id: spi_bus
+    dc_pin:
+      number: GPIO37
+      allow_other_uses: true
+    cs_pin:
+      mcp23xxx: bar${n}_io
+      number: 1
+    color_order: bgr
+    dimensions:
+      width: 80
+      height: 160
+      offset_width: 24
+    rotation: ${bar_rotation_right}
+    invert_colors: false
+    update_interval: 60s
+    lambda: |-
+      // Mirror of the left display: outer edge on the right
+      it.fill(id(c_bg));
+      for (int i = 0; i < 3; i++) it.filled_circle(153, 33 + i * 7, 2, id(c_accent_dim));
+      const std::string &value = id(bar${n}_right_value).state;
+      const bool on = buttonplus::is_on(value);
+      const char *g = buttonplus::icon(id(bar${n}_right_icon).state);
+      const int cx = 72, y = *g ? 36 : 20;
+      if (*g) it.print(cx, 8, id(f_icon), on ? id(c_accent) : id(c_off), TextAlign::TOP_CENTER, g);
+      it.print(cx, y, id(f_bar_label), on ? id(c_accent) : id(c_off_label), TextAlign::TOP_CENTER,
+               id(bar${n}_right_label).state.c_str());
+      it.print(cx, y + 18, id(f_value_mid), on ? id(c_text) : id(c_off_value),
+               TextAlign::TOP_CENTER, value.c_str());
+      if (on) it.filled_rectangle(cx - 14, 76, 28, 3, id(c_accent));

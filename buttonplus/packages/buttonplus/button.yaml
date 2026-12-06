@@ -1,0 +1,80 @@
+# One physical Button+ button behind an MCP23008, exposed as an event entity that fires
+# press, double_press or long_press.
+#
+# vars:
+#   id        unique id suffix, e.g. display_left or bar1_left
+#   name      entity name, e.g. "Bar 1 Left"
+#   expander  id of the mcp23008 the button is on
+#   pin       MCP23008 pin (left = 6, right = 2 on both module types)
+#
+# A single press waits 300 ms to rule out a double press; a long press fires after
+# 600 ms while the button is still held.
+#
+# While the display backlight is off (and not already woken), a press of any kind only
+# wakes the screens (base.yaml, buttonplus_wake) and fires no event. While woken, presses
+# fire as usual and keep the screens awake.
+
+binary_sensor:
+  - platform: gpio
+    id: btn_${id}
+    internal: true
+    pin:
+      mcp23xxx: ${expander}
+      number: ${pin}
+      mode: { input: true, pullup: true }
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at least 600ms
+        then:
+          - script.execute:
+              id: fire_${id}
+              kind: long_press
+      - timing:
+          - ON for at most 400ms
+          - OFF for at most 300ms
+          - ON for at most 400ms
+          - OFF for at least 50ms
+        then:
+          - script.execute:
+              id: fire_${id}
+              kind: double_press
+      - timing:
+          - ON for at most 400ms
+          - OFF for at least 300ms
+        then:
+          - script.execute:
+              id: fire_${id}
+              kind: press
+
+script:
+  - id: fire_${id}
+    mode: queued
+    parameters:
+      kind: string
+    then:
+      - if:
+          condition:
+            lambda: return id(bp_main_level) == 0 && id(bp_wake_level) == 0;
+          then:
+            - script.execute: buttonplus_wake
+          else:
+            - event.trigger:
+                id: ev_${id}
+                event_type: !lambda return kind;
+            - if:
+                condition:
+                  lambda: return id(bp_wake_level) > 0;
+                then:
+                  - script.execute: buttonplus_wake
+
+event:
+  - platform: template
+    id: ev_${id}
+    name: ${name}
+    device_class: button
+    event_types: [press, double_press, long_press]
+    web_server:
+      sorting_group_id: sg_buttons

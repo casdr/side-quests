@@ -1,0 +1,51 @@
+# One place on a Button+ screen that Home Assistant fills: a label, a value and an icon,
+# all text entities ("<name> Label", "<name> Value", "<name> Icon"). The display redraws when either changes, and
+# both keep their last value across reboots. They are configuration entities, so Home
+# Assistant lists them apart from the controls.
+#
+# vars:
+#   id       id prefix, e.g. display_left; gives <id>_label and <id>_value
+#   name     entity name prefix, e.g. "Display Left"
+#   display  id of the display to redraw
+
+text:
+  - platform: template
+    id: ${id}_label
+    name: ${name} Label
+    icon: mdi:label-outline
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    max_length: 24
+    web_server:
+      sorting_group_id: sg_screen
+    on_value:
+      - component.update: ${display}
+  - platform: template
+    id: ${id}_value
+    name: ${name} Value
+    icon: mdi:form-textbox
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    max_length: 24
+    web_server:
+      sorting_group_id: sg_screen
+    on_value:
+      - component.update: ${display}
+  # MDI name, "mdi:fan" or "fan"; only the icons in icons.h can be drawn
+  - platform: template
+    id: ${id}_icon
+    name: ${name} Icon
+    icon: mdi:emoticon-outline
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    max_length: 32
+    web_server:
+      sorting_group_id: sg_screen
+    on_value:
+      - component.update: ${display}
