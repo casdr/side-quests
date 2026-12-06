@@ -61,11 +61,15 @@ Pick the USB port the first time. After that, updates go over Wi-Fi. Home Assist
 
 Import the blueprint from [blueprint/buttonplus_device.yaml](blueprint/buttonplus_device.yaml) and create one automation from it per Button+:
 
+![The blueprint in the automation editor, with the Device section open](docs/blueprint.png)
+
 | Section | What |
 |---|---|
 | Device | The two backlight lights, and an entity whose brightness they follow, for example the room's lights |
 | Button A–F | The button's event entity, a title, the entity its status follows, the texts and icons for on and off, and actions for press, double press and long press |
 | Sensor values | Up to two sensors for the line under the clock, with an icon and optionally their unit |
+
+![Button A: the display's left button plays sleep sounds on a speaker](docs/blueprint-button.png)
 
 Each place on a screen is three text entities (`Label`, `Value` and `Icon`), so you can also fill them from your own automations instead.
 
