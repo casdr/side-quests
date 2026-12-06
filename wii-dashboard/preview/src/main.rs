@@ -1,10 +1,11 @@
 //! Renders the dashboard on this machine with the Wii's own drawing code
 //! and made-up states, for screenshots and quick layout checks:
 //!
-//!   cargo run -p preview -- [dashboard.yaml] [out.bmp]
+//!   cargo run -p preview -- [--weather] [dashboard.yaml] [out.bmp]
 //!
 //! Every entity gets a plausible state for its domain; the agenda uses the
-//! demo events. Nothing talks to Home Assistant.
+//! demo events. --weather opens the forecast screen, with a made-up
+//! forecast. Nothing talks to Home Assistant.
 
 extern crate alloc;
 
@@ -14,8 +15,12 @@ mod gfx;
 #[path = "../../src/ui.rs"]
 #[allow(dead_code)]
 mod ui;
+#[path = "../../src/weather.rs"]
+#[allow(dead_code)]
+mod weather;
 
 use dashboard_core::config::Config;
+use dashboard_core::forecast::Forecast;
 use dashboard_core::state::EntityState;
 use dashboard_core::time::{self, Tz};
 use dashboard_core::{agenda, json, layout};
@@ -26,7 +31,9 @@ use gfx::Gfx;
 const NOW: i64 = 1_796_496_120;
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
+    let show_weather = args.iter().any(|a| a == "--weather");
+    args.retain(|a| a != "--weather");
     let yaml_path = args.get(1).map_or("dashboard.yaml", String::as_str);
     let out = args.get(2).map_or("preview.bmp", String::as_str);
 
@@ -47,12 +54,49 @@ fn main() {
     for (i, &r) in rects.iter().enumerate() {
         ui::draw_tile(&mut g, &cfg, i, r, &v, i == selected, false);
     }
-    let status = ui::Status { text: "Connected to Home Assistant", ok: true, live: true, updated: NOW };
+    let status =
+        ui::Status { text: "Connected to Home Assistant", ok: true, live: true, updated: NOW, weather_hover: false };
     let panel_y = layout::panel_y(g.height);
     ui::draw_bottom(&mut g, &cfg, &states, &tz, NOW, NOW, panel_y, &status);
+    if show_weather {
+        weather::draw(&mut g, &cfg, &states, &forecast(), &tz, NOW);
+    }
 
     std::fs::write(out, g.screenshot()).unwrap_or_else(|e| panic!("{out}: {e}"));
     println!("{out}: {}x{}", g.width, g.height);
+}
+
+/// A made-up forecast: a rainy evening, then a mixed week.
+fn forecast() -> weather::Data {
+    let hour = NOW - NOW % 3600;
+    let hourly = ["partlycloudy", "cloudy", "rainy", "pouring", "rainy", "cloudy", "clear-night", "clear-night"]
+        .iter()
+        .zip([7.0, 7.0, 6.0, 6.0, 5.0, 5.0, 4.0, 3.0])
+        .zip([0.0, 0.0, 0.6, 2.4, 1.1, 0.1, 0.0, 0.0])
+        .enumerate()
+        .map(|(i, ((c, t), r))| Forecast {
+            when: hour + i as i64 * 3600,
+            condition: c.to_string(),
+            temp: Some(t),
+            rain: r,
+            ..Default::default()
+        })
+        .collect();
+    let day = NOW - NOW % 86400 + 11 * 3600;
+    let daily = ["rainy", "partlycloudy", "sunny", "cloudy", "snowy", "lightning-rainy", "fog"]
+        .iter()
+        .zip([(9.0, 3.0, 80), (8.0, 2.0, 20), (10.0, 1.0, 0), (7.0, 3.0, 30), (2.0, -2.0, 60), (11.0, 6.0, 90), (6.0, 2.0, 10)])
+        .enumerate()
+        .map(|(i, (c, (hi, lo, p)))| Forecast {
+            when: day + i as i64 * 86400,
+            condition: c.to_string(),
+            temp: Some(hi),
+            low: Some(lo),
+            rain_chance: Some(p),
+            ..Default::default()
+        })
+        .collect();
+    weather::Data { hourly, daily, error: String::new(), loaded: true }
 }
 
 /// A believable state for an entity, by its domain. i varies the choice.

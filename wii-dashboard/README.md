@@ -6,7 +6,7 @@ Home Assistant on the TV through a jailbroken Wii: lights, curtains, thermostat,
 
 | Wii Remote | Does |
 |---|---|
-| Point + A | Use the tile: light or switch on/off, curtains open/close/stop, run a scene or script; on a media player the music menu, on a thermostat the climate menu |
+| Point + A | Use the tile: light or switch on/off, curtains open/close/stop, run a scene or script; on a media player the music menu, on a thermostat the climate menu. On the weather bottom left: the forecast |
 | + / − | Light brightness ±10%, thermostat one step, media player volume ±5% |
 | D-pad | Move the selection without the sensor bar |
 | 1 | Load the dashboard again and check for an update |
@@ -14,6 +14,10 @@ Home Assistant on the TV through a jailbroken Wii: lights, curtains, thermostat,
 | HOME | Back to the Homebrew Channel |
 
 The music menu shows your `favorites:` and the speaker's own radio stations, with play/pause and a volume bar. The climate menu shows the target temperature on a dial with − and +, the current temperature and humidity, and buttons for the thermostat's HVAC modes and presets. B or HOME closes either menu.
+
+The forecast shows the next 8 hours with rain bars and a card for each of the next 7 days. A, B or HOME closes it.
+
+![The forecast screen, with a made-up forecast](docs/forecast.png)
 
 ## What you need
 
@@ -34,9 +38,10 @@ To see a layout without the Wii, render it on your own machine. It uses the Wii'
 
 ```sh
 cargo run -p preview -- dashboard.yaml preview.bmp
+cargo run -p preview -- --weather    # with the forecast screen open
 ```
 
-The screenshot above is made this way.
+The screenshots above are made this way.
 
 ## 2. Create a token
 
@@ -146,7 +151,7 @@ The dot bottom right shows the connection: blue means live over the websocket, a
 
 - `core/` holds everything that does not touch the hardware (config and YAML parsing, layout, JSON, agenda, time zones, update checks, the websocket protocol) and is tested on the host with `cargo test -p dashboard-core`.
 - States come in live over Home Assistant's websocket (`/api/websocket`, `subscribe_entities` on the dashboard's entities only), so a change shows within a second. A full fetch over HTTP still runs every 2 minutes as a safety net. When the websocket is down, the dashboard polls `GET /api/states/<entity>` every `refresh` seconds instead.
-- The agenda comes from `calendar.get_events` every 5 minutes. Buttons are `POST /api/services/...` calls. The network runs in two threads of its own, so the picture never stalls.
+- The agenda comes from `calendar.get_events` every 5 minutes. The forecast comes from `weather.get_forecasts` (hourly and daily) only while its screen is open, and is kept for 15 minutes; the weather entity must support both. Buttons are `POST /api/services/...` calls. The network runs in two threads of its own, so the picture never stalls.
 - The time comes from Home Assistant, not from the Wii: UTC from the `Date` header of every answer, the time zone from `/api/config`.
 - The channel's forwarder jumps to `boot.dol` without reloading IOS, so the dashboard reloads IOS itself first; otherwise it cannot open the USB drive again.
 - Text is Comfortaa (SIL OFL, see [fonts/](fonts/)), rendered with [fontdue](https://github.com/mooman219/fontdue).

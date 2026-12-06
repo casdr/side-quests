@@ -15,6 +15,7 @@ mod menu;
 mod sys;
 mod ui;
 mod update;
+mod weather;
 mod ws;
 
 use alloc::collections::VecDeque;
@@ -72,6 +73,9 @@ const MAX_QUEUE: usize = 8;
 const LIVE_REFRESH: i64 = 120;
 /// Seconds between websocket attempts while it is down.
 const LIVE_RETRY: u32 = 10;
+/// How long a forecast stays good, and how soon a failed one is retried.
+const FORECAST_REFRESH: i64 = 900;
+const FORECAST_RETRY: i64 = 30;
 
 /// What the network threads and the screen share, under the lock.
 pub struct Shared {
@@ -90,6 +94,9 @@ pub struct Shared {
     /// The first day the agenda covers, "" before it loaded.
     agenda_start: String,
     tz: Tz,
+    /// The forecast screen is open: the worker fetches the forecast.
+    want_forecast: bool,
+    forecast: weather::Data,
 }
 
 impl Shared {
@@ -105,6 +112,8 @@ impl Shared {
             agenda: Vec::new(),
             agenda_start: String::new(),
             tz: Tz::default(),
+            want_forecast: false,
+            forecast: weather::Data::default(),
         }
     }
 
@@ -125,7 +134,7 @@ impl Shared {
 
 /// main() has brought the network up before starting this.
 fn worker(cfg: Arc<Config>, shared: Arc<Mutex<Shared>>) {
-    let (mut last_fetch, mut last_agenda, mut last_tz) = (0i64, 0i64, 0i64);
+    let (mut last_fetch, mut last_agenda, mut last_tz, mut last_forecast) = (0i64, 0i64, 0i64, 0i64);
     let mut agenda_day = String::new();
     let (mut fetch_soon, mut tz) = (true, None::<Tz>);
 
@@ -170,6 +179,27 @@ fn worker(cfg: Arc<Config>, shared: Arc<Mutex<Shared>>) {
                     sh.agenda_start = today;
                 }
                 Err(e) => shared.lock().set_status(false, e.text()),
+            }
+        }
+
+        // The forecast, while its screen is open.
+        if let Some(w) = cfg.weather.filter(|_| shared.lock().want_forecast) {
+            let now = sys::wii_time();
+            if last_forecast == 0 || now - last_forecast >= FORECAST_REFRESH {
+                let id = &cfg.entities[w];
+                let got = ha::fetch_forecast(&cfg, id, "hourly")
+                    .and_then(|h| Ok((h, ha::fetch_forecast(&cfg, id, "daily")?)));
+                let mut sh = shared.lock();
+                match got {
+                    Ok((hourly, daily)) => {
+                        last_forecast = now;
+                        sh.forecast = weather::Data { hourly, daily, error: String::new(), loaded: true };
+                    }
+                    Err(e) => {
+                        last_forecast = now - FORECAST_REFRESH + FORECAST_RETRY;
+                        sh.forecast.error = e.text();
+                    }
+                }
             }
         }
 
@@ -439,6 +469,7 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
     let is_agenda = |i: usize| cfg.tiles[i].agenda;
     let mut selected = (0..cfg.tiles.len()).find(|&i| !is_agenda(i)).unwrap_or(0);
     let mut menu = Menu::default();
+    let mut weather_open = false;
     let (mut flash_tile, mut flash_frames) = (None, 0u32);
     let mut reload = false;
 
@@ -446,9 +477,23 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
         let pad = scan();
         let down = pad.down;
 
-        let (view, events, agenda_start, tz, status, ok, live, updated) = {
+        let weather_hover = !weather_open
+            && menu.tile.is_none()
+            && cfg.weather.is_some()
+            && pad.ir.is_some_and(|(x, y)| weather::area(g).contains(x, y));
+
+        let (view, events, agenda_start, tz, status, ok, live, updated, forecast) = {
             let mut sh = shared.lock();
-            if menu.tile.is_some() {
+            if weather_open {
+                // The forecast has the remote; any of these closes it.
+                if down & (B_A | B_B | B_HOME) != 0 {
+                    weather_open = false;
+                    sh.want_forecast = false;
+                }
+            } else if weather_hover && down & B_A != 0 {
+                weather_open = true;
+                sh.want_forecast = true;
+            } else if menu.tile.is_some() {
                 // The menu has the remote.
                 if let Some((x, y)) = pad.ir {
                     menu.point(x, y);
@@ -511,6 +556,7 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
                 sh.ok,
                 sh.live,
                 sh.last_update,
+                if weather_open { Some(sh.forecast.clone()) } else { None },
             )
         };
 
@@ -519,9 +565,12 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
         for (i, &r) in rects.iter().enumerate() {
             draw_tile(g, &cfg, i, r, &v, i == selected, flash_tile == Some(i) && flash_frames > 0);
         }
-        let status = ui::Status { text: &status, ok, live, updated };
+        let status = ui::Status { text: &status, ok, live, updated, weather_hover };
         draw_bottom(g, &cfg, &view, &tz, ha::now(), sys::wii_time(), panel_y, &status);
         menu.draw(g, &cfg, &view);
+        if let Some(data) = &forecast {
+            weather::draw(g, &cfg, &view, data, &tz, ha::now());
+        }
         // 2: a screenshot, taken before the pointer is drawn.
         if down & B_2 != 0 {
             save_screenshot(g);

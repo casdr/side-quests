@@ -8,6 +8,7 @@ use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use dashboard_core::agenda::{self, Event};
 use dashboard_core::config::Config;
+use dashboard_core::forecast::{self, Forecast};
 use dashboard_core::json;
 use dashboard_core::state::EntityState;
 use dashboard_core::time::{self, Tz};
@@ -26,6 +27,7 @@ pub enum Error {
     Send,
     NoResponse,
     BadCalendar,
+    BadForecast,
     UnknownZone,
     /// The websocket closed or went quiet.
     Lost,
@@ -41,6 +43,7 @@ impl Error {
             Error::Send => "send failed".into(),
             Error::NoResponse => "no HTTP response".into(),
             Error::BadCalendar => "unreadable calendar response".into(),
+            Error::BadForecast => "unreadable forecast".into(),
             Error::UnknownZone => "time zone unknown, set timezone=".into(),
             Error::Lost => "connection lost".into(),
             Error::Http(401) => "token rejected (401)".into(),
@@ -256,6 +259,14 @@ pub fn fetch_agenda(cfg: &Config, start_date: &str) -> Result<Vec<Event>, Error>
     let body = ok(http(cfg, "POST", "/api/services/calendar/get_events?return_response", Some(&req))?)?;
     let j = json::parse(&body).ok_or(Error::BadCalendar)?;
     agenda::parse(cfg, &j).ok_or(Error::BadCalendar)
+}
+
+/// weather.get_forecasts for entity; kind is "hourly" or "daily".
+pub fn fetch_forecast(cfg: &Config, entity: &str, kind: &str) -> Result<Vec<Forecast>, Error> {
+    let req = forecast::request(entity, kind);
+    let body = ok(http(cfg, "POST", "/api/services/weather/get_forecasts?return_response", Some(&req))?)?;
+    let j = json::parse(&body).ok_or(Error::BadForecast)?;
+    forecast::parse(entity, &j).ok_or(Error::BadForecast)
 }
 
 /// The time zone: timezone= from the config, else Home Assistant's. A zone

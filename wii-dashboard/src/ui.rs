@@ -302,6 +302,8 @@ pub struct Status<'a> {
     pub live: bool,
     /// Wii time of the last good fetch, 0: none yet.
     pub updated: i64,
+    /// The pointer is on the weather: A opens the forecast.
+    pub weather_hover: bool,
 }
 
 pub fn draw_bottom(g: &mut Gfx, cfg: &Config, st: &[EntityState], tz: &Tz, now: i64, wii_now: i64, panel_y: i32, status: &Status) {
@@ -328,6 +330,9 @@ pub fn draw_bottom(g: &mut Gfx, cfg: &Config, st: &[EntityState], tz: &Tz, now: 
 
     // Left: the weather.
     let by = g.height - 58;
+    if status.weather_hover {
+        g.circle(MX + R, by, R + 6, C_SELECT, C_SELECT);
+    }
     round_button(g, MX + R, by, R);
     let avail = |i: Option<usize>| i.map(|i| &st[i]).filter(|s| !s.unavailable());
     if let Some(w) = avail(cfg.weather) {
