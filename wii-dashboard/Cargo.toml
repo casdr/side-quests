@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "core"]
+members = [".", "core", "preview"]
 # `cargo test` on any machine tests the logic; the app itself only builds
 # for the Wii (./build.sh).
 default-members = ["core"]

@@ -1,0 +1,11 @@
+[package]
+name = "preview"
+version = "0.1.0"
+edition = "2021"
+description = "Renders the Wii dashboard on the host, with made-up states"
+publish = false
+
+[dependencies]
+dashboard-core = { path = "../core" }
+fontdue = { version = "0.9", default-features = false, features = ["hashbrown"] }
+libm = "0.2"

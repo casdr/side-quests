@@ -24,7 +24,7 @@ pub fn own_build() -> u64 {
 }
 
 /// Where the channel's forwarder looks, in its order.
-const DIRS: [&str; 2] = ["usb:/apps/ha-dashboard", "sd:/apps/ha-dashboard"];
+pub const DIRS: [&str; 2] = ["usb:/apps/ha-dashboard", "sd:/apps/ha-dashboard"];
 
 fn path(dir: &str, name: &str) -> CString {
     CString::new(format!("{dir}/{name}")).unwrap_or_default()

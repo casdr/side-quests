@@ -2,12 +2,15 @@
 
 Home Assistant on the TV through a jailbroken Wii: lights, curtains, thermostat, speakers, weather and agenda as tiles, driven by the Wii Remote. Written in `no_std` Rust on top of libogc ([ogc-rs](https://github.com/rust-wii/ogc-rs)), drawing straight into the framebuffer. It updates itself over the air from Home Assistant.
 
+![The dashboard with the example dashboard.yaml](docs/screenshot.png)
+
 | Wii Remote | Does |
 |---|---|
 | Point + A | Use the tile: light or switch on/off, curtains open/close/stop, run a scene or script; on a media player the music menu, on a thermostat the climate menu |
 | + / − | Light brightness ±10%, thermostat one step, media player volume ±5% |
 | D-pad | Move the selection without the sensor bar |
 | 1 | Load the dashboard again and check for an update |
+| 2 | Save a screenshot as `screenshot-<n>.bmp` next to `boot.dol` |
 | HOME | Back to the Homebrew Channel |
 
 The music menu shows your `favorites:` and the speaker's own radio stations, with play/pause and a volume bar. The climate menu shows the target temperature on a dial with − and +, the current temperature and humidity, and buttons for the thermostat's HVAC modes and presets. B or HOME closes either menu.
@@ -26,6 +29,14 @@ The music menu shows your `favorites:` and the speaker's own radio stations, wit
 ```
 
 The first run builds a Docker image with devkitPPC and nightly Rust ([docker/Dockerfile](docker/Dockerfile)) and takes a few minutes; after that a build takes seconds.
+
+To see a layout without the Wii, render it on your own machine. It uses the Wii's drawing code with made-up states and the demo agenda:
+
+```sh
+cargo run -p preview -- dashboard.yaml preview.bmp
+```
+
+The screenshot above is made this way.
 
 ## 2. Create a token
 

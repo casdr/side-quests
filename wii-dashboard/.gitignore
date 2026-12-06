@@ -10,3 +10,4 @@ channel/*.wad
 channel/00000000.app
 channel/.venv/
 __pycache__/
+preview.bmp

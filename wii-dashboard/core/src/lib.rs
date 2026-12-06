@@ -5,6 +5,7 @@
 extern crate alloc;
 
 pub mod agenda;
+pub mod bmp;
 pub mod config;
 pub mod format;
 pub mod json;

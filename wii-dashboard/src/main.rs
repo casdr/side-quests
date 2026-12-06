@@ -215,6 +215,7 @@ fn scan() -> Pad {
 const B_A: u32 = ffi::WPAD_BUTTON_A;
 const B_B: u32 = ffi::WPAD_BUTTON_B;
 const B_1: u32 = ffi::WPAD_BUTTON_1;
+const B_2: u32 = ffi::WPAD_BUTTON_2;
 const B_HOME: u32 = ffi::WPAD_BUTTON_HOME;
 const B_PLUS: u32 = ffi::WPAD_BUTTON_PLUS;
 const B_MINUS: u32 = ffi::WPAD_BUTTON_MINUS;
@@ -352,6 +353,22 @@ fn activate(cfg: &Config, sh: &mut Shared, menu: &mut Menu, i: usize) {
     }
 }
 
+/// Writes the screen as screenshot-<n>.bmp next to boot.dol and shows the
+/// result for a second.
+fn save_screenshot(g: &mut Gfx) {
+    let bmp = g.screenshot();
+    let path = |dir: &str, name: &str| CString::new(format!("{dir}/{name}")).unwrap_or_default();
+    let saved = update::DIRS.iter().find(|d| sys::file_exists(&path(d, "boot.dol"))).and_then(|dir| {
+        let name = format!("screenshot-{}.bmp", sys::wii_time());
+        sys::write_file(&path(dir, &name), &bmp).then(|| format!("{dir}/{name}"))
+    });
+    match saved {
+        Some(p) => message_screen(g, &format!("Saved {p}"), C_TEXT, None),
+        None => message_screen(g, "Cannot save a screenshot: no drive with apps/ha-dashboard", C_ERROR, None),
+    }
+    sys::sleep_ms(1000);
+}
+
 /// One dashboard, until HOME (false) or 1 (true: load it again).
 fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
     let shared = Arc::new(Mutex::new(Shared::new(&cfg)));
@@ -448,6 +465,10 @@ fn run(g: &mut Gfx, cfg: Arc<Config>) -> bool {
         let status = ui::Status { text: &status, ok, updated };
         draw_bottom(g, &cfg, &view, &tz, ha::now(), sys::wii_time(), panel_y, &status);
         menu.draw(g, &cfg, &view);
+        // 2: a screenshot, taken before the pointer is drawn.
+        if down & B_2 != 0 {
+            save_screenshot(g);
+        }
         if let Some((x, y)) = pad.ir {
             g.cursor(x, y);
         }

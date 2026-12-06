@@ -2,13 +2,18 @@
 //! are 0xRRGGBB. Two horizontal pixels share chroma; edges are anti-aliased
 //! on luma, which is what the eye sees.
 
+//!
+//! On the Wii it draws into the video interface's framebuffers; elsewhere
+//! (the preview tool) into memory.
+
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
-use core::ffi::c_void;
 
 use fontdue::{Font, FontSettings};
+#[cfg(target_arch = "powerpc")]
 use ogc_rs::ffi;
 
+#[cfg(target_arch = "powerpc")]
 use crate::sys::dc_flush_range;
 
 /// Text sizes, in pixels.
@@ -20,8 +25,9 @@ pub const TXT_XL: u32 = 60;
 const FONT: &[u8] = include_bytes!("../fonts/comfortaa_bold.ttf");
 
 /// Uncached view of a cached address, for the video interface.
-fn k0_to_k1(p: *mut u32) -> *mut c_void {
-    (p as usize + 0x4000_0000) as *mut c_void
+#[cfg(target_arch = "powerpc")]
+fn k0_to_k1(p: *mut u32) -> *mut core::ffi::c_void {
+    (p as usize + 0x4000_0000) as *mut core::ffi::c_void
 }
 
 fn yuyv(rgb: u32) -> u32 {
@@ -59,7 +65,6 @@ struct Glyph {
 pub struct Gfx {
     pub width: i32,
     pub height: i32,
-    rmode: *mut ffi::GXRModeObj,
     xfb: [*mut u32; 2],
     back: usize,
     /// u32 words per row: two pixels each.
@@ -69,6 +74,20 @@ pub struct Gfx {
 }
 
 impl Gfx {
+    fn new(width: i32, height: i32, xfb: [*mut u32; 2]) -> Gfx {
+        let font = Font::from_bytes(FONT, FontSettings::default()).expect("font");
+        Gfx { width, height, xfb, back: 0, stride: width / 2, font, glyphs: BTreeMap::new() }
+    }
+
+    /// Two framebuffers in memory, for rendering off the Wii.
+    #[cfg(not(target_arch = "powerpc"))]
+    pub fn offscreen(width: i32, height: i32) -> Gfx {
+        let n = (width / 2 * height) as usize;
+        let buf = || Vec::leak(alloc::vec![0u32; n]).as_mut_ptr();
+        Gfx::new(width, height, [buf(), buf()])
+    }
+
+    #[cfg(target_arch = "powerpc")]
     pub fn init() -> Gfx {
         unsafe {
             ffi::VIDEO_Init();
@@ -94,14 +113,19 @@ impl Gfx {
             if (*rmode).viTVMode & ffi::VI_NON_INTERLACE != 0 {
                 ffi::VIDEO_WaitVSync();
             }
-            let font = Font::from_bytes(FONT, FontSettings::default()).expect("font");
-            Gfx { width, height, rmode, xfb, back: 0, stride: width / 2, font, glyphs: BTreeMap::new() }
+            Gfx::new(width, height, xfb)
         }
     }
 
     fn fb(&mut self) -> &mut [u32] {
         let n = (self.stride * self.height) as usize;
         unsafe { core::slice::from_raw_parts_mut(self.xfb[self.back], n) }
+    }
+
+    /// What is drawn so far, as a BMP.
+    pub fn screenshot(&mut self) -> alloc::vec::Vec<u8> {
+        let (w, h) = (self.width as usize, self.height as usize);
+        dashboard_core::bmp::from_yuy2(self.fb(), w, h)
     }
 
     /// Clears the back buffer.
@@ -112,15 +136,15 @@ impl Gfx {
 
     /// Flips and waits for the vertical blank.
     pub fn end(&mut self) {
-        let fb = self.xfb[self.back];
+        #[cfg(target_arch = "powerpc")]
         unsafe {
+            let fb = self.xfb[self.back];
             dc_flush_range(fb.cast(), (self.stride * self.height * 4) as u32);
             ffi::VIDEO_SetNextFramebuffer(k0_to_k1(fb));
             ffi::VIDEO_Flush();
             ffi::VIDEO_WaitVSync();
         }
         self.back ^= 1;
-        let _ = self.rmode;
     }
 
     /// Darkens what is drawn so far to keep percent of its brightness.
