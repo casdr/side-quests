@@ -1,0 +1,12 @@
+target/
+boot.dol
+boot.version
+config.ini
+forwarder/*.elf
+forwarder/*.dol
+forwarder/*.map
+channel/cache/
+channel/*.wad
+channel/00000000.app
+channel/.venv/
+__pycache__/

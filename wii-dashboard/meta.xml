@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+	<name>HA Dashboard</name>
+	<coder>Cas de Reuver</coder>
+	<version>0.1</version>
+	<short_description>Home Assistant on the Wii</short_description>
+	<long_description>Shows Home Assistant entities as tiles on the TV. Point with the Wii Remote and press A to toggle.</long_description>
+</app>

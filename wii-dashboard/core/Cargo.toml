@@ -1,0 +1,8 @@
+[package]
+name = "dashboard-core"
+version = "0.1.0"
+edition = "2021"
+description = "The Wii dashboard's logic without the Wii: parsing, config, time, layout"
+
+[dependencies]
+libm = "0.2"

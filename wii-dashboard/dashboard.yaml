@@ -1,0 +1,59 @@
+# The Wii dashboard. Lives on Home Assistant as /config/www/wii-dashboard.yaml
+# and is read from http://<ha>:8123/local/wii-dashboard.yaml at start-up;
+# press 1 on the Wii Remote to load it again after an edit.
+#
+# Anyone on the LAN can read /local/ without logging in: put entity ids
+# here, never tokens or passwords.
+
+title: Living room
+columns: 4      # 2 to 5
+refresh: 5      # seconds between state refreshes
+
+weather:
+  entity: weather.knmi
+  max: sensor.knmi_max_temperature_today_2   # today's high, optional
+  rain: sensor.knmi_rain_expected_at          # when rain starts, optional
+
+# One per tile, left to right, top to bottom. A list of entities is
+# switched together; a sensor after a thermostat shows as its humidity.
+# span: how many columns a tile takes.
+tiles:
+  - entity: light.living_room_dining_bulbs
+    name: Dining table
+  - entity: light.living_room_television_bars
+    name: TV bars
+  - entity: fan.living_room_ceiling_fan
+    name: Ceiling fan
+  - entity: [cover.living_room_curtain_left, cover.living_room_curtain_right]
+    name: Curtains
+  - entity: cover.living_room_cover_cover_0
+    name: Window shutter
+  - entity: cover.living_room_dining_cover_cover_0
+    name: Dining shutter
+  - entity: climate.roommind_living_room
+    name: Living room
+  - entity: media_player.living_room_dining_sonos
+    name: Dining Sonos
+  - agenda: true
+    span: 4
+
+agenda:
+  days: 3
+  demo: false   # true: made-up events, e.g. for a demo video
+  calendars:
+    - entity: calendar.personal
+      color: ff9f43   # RRGGBB, without #
+    - entity: calendar.work
+      color: 5aa9ff
+
+# The music menu (A on a media player): these, then the speaker's own
+# radio stations. type defaults to playlist.
+favorites:
+  - name: All Out 80s
+    uri: https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe
+  - name: Peaceful Piano
+    uri: https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO
+  - name: Chill Hits
+    uri: https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6
+  - name: Today's Top Hits
+    uri: https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M

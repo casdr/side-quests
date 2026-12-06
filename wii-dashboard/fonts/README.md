@@ -1,0 +1,1 @@
+`comfortaa_bold.ttf`: Comfortaa Bold 2.001, Copyright (c) 2011, Johan Aakerlund, with Reserved Font Name "Comfortaa". Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org), as stated in the font's own name table. Linked into `boot.dol` unmodified.

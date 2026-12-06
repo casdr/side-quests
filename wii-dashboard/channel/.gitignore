@@ -1,0 +1,4 @@
+cache/
+*.wad
+00000000.app
+.venv/
