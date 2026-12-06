@@ -1,0 +1,190 @@
+# The PS4 dashboard. Lives on Home Assistant as /config/www/ps4-dashboard.yaml
+# and is read from http://<ha>:8123/local/ps4-dashboard.yaml at start-up;
+# press triangle to load it again after an edit. A copy is built into the
+# package and used when Home Assistant does not have one.
+#
+# Anyone on the LAN can read /local/ without logging in: put entity ids
+# here, never tokens or passwords.
+
+refresh: 60       # seconds between full refreshes; changes come in live
+screensaver: 120  # seconds without a button before the clock shows; 0: never
+
+weather:
+  entity: weather.knmi
+  max: sensor.knmi_max_temperature_today_2   # today's high, optional
+  rain: sensor.knmi_rain_expected_at          # when rain starts, optional
+
+# The bar along the top, left to right. Each category has rooms, each room
+# its devices. A list of entities is switched as one device; a sensor after
+# a thermostat shows as its humidity. type (lights, music, climate, covers)
+# is worked out from the first device when left out.
+categories:
+  - name: Lights
+    rooms:
+      - name: Living room
+        devices:
+          - entity: light.living_room_dining_bulbs
+            name: Dining table
+          - entity: light.living_room_television_bars
+            name: TV bars
+          - entity: light.living_room_couch_bulb
+            name: Couch
+          - entity: light.living_room_couch_spot
+            name: Couch spot
+      - name: Bedroom
+        devices:
+          - entity: light.bedroom_bed_spots
+            name: Bed spots
+          - entity: light.bedroom_dressoir_bulb
+            name: Dressoir
+          - entity: light.bedroom_ceiling_fan
+            name: Fan light
+      - name: Kitchen
+        devices:
+          - entity: light.kitchen_bulb_1
+            name: Kitchen light
+      - name: Office
+        devices:
+          - entity: light.office_spots
+            name: Spots
+      - name: Hallway
+        devices:
+          - entity: light.entrance_spots
+            name: Spots
+      - name: Closet
+        devices:
+          - entity: light.closet_spots
+            name: Spots
+      - name: Bathroom
+        devices:
+          - entity: light.bathroom_light
+            name: Bathroom light
+          - entity: light.toilet_light
+            name: Toilet light
+
+  - name: Music
+    rooms:
+      - name: Living room
+        devices:
+          - entity: media_player.living_room_dining_sonos
+            name: Dining Sonos
+          - entity: media_player.living_room_sonos
+            name: Living room Sonos
+      - name: Kitchen
+        devices:
+          - entity: media_player.kitchen_sonos
+            name: Kitchen Sonos
+      - name: Bedroom
+        devices:
+          - entity: media_player.bedroom_sonos
+            name: Bedroom Sonos
+      - name: Office
+        devices:
+          - entity: media_player.office_sonos
+            name: Office Sonos
+
+  - name: Climate
+    rooms:
+      - name: Living room
+        devices:
+          - entity: [climate.roommind_living_room, sensor.living_room_climate_humidity]
+            name: Thermostat
+          - entity: fan.living_room_ceiling_fan
+            name: Ceiling fan
+      - name: Bedroom
+        devices:
+          - entity: climate.roommind_bedroom
+            name: Thermostat
+          - entity: fan.bedroom_ceiling_fan
+            name: Ceiling fan
+      - name: Kitchen
+        devices:
+          - entity: climate.roommind_kitchen
+            name: Kitchen
+      - name: Office
+        devices:
+          - entity: climate.roommind_office
+            name: Office
+      - name: Bathroom
+        devices:
+          - entity: climate.roommind_bathroom
+            name: Bathroom
+
+  - name: Covers
+    rooms:
+      - name: Living room
+        devices:
+          - entity: [cover.living_room_curtain_left, cover.living_room_curtain_right]
+            name: Curtains
+          - entity: cover.living_room_cover_cover_0
+            name: Window shutter
+          - entity: cover.living_room_dining_cover_cover_0
+            name: Dining shutter
+          - entity: cover.living_room_balcony_blind
+            name: Balcony blind
+      - name: Kitchen
+        devices:
+          - entity: cover.kitchen_blinds
+            name: Blinds
+          - entity: cover.kitchen_luxaflex
+            name: Luxaflex
+      - name: Bedroom
+        devices:
+          - entity: cover.bedroom_curtains
+            name: Curtains
+      - name: Office
+        devices:
+          - entity: cover.office_luxaflex
+            name: Luxaflex
+          - entity: cover.office_rudolf_height
+            name: Desk
+      - name: Balcony
+        devices:
+          - entity: cover.balcony_cover_cover_0
+            name: Awning
+
+agenda:
+  days: 14   # the agenda screen pages through these; the home screen shows 3
+  demo: false
+  calendars:
+    - entity: calendar.personal
+      color: ff9f43   # RRGGBB, without #
+    - entity: calendar.work
+      color: 5aa9ff
+
+# The music buttons on every speaker: these, then its own radio stations.
+# type defaults to playlist.
+favorites:
+  - name: All Out 80s
+    uri: https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe
+  - name: Peaceful Piano
+    uri: https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO
+  - name: Chill Hits
+    uri: https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6
+  - name: Today's Top Hits
+    uri: https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
+
+# Over everything when one of these entities changes (an event entity's
+# state is the time it last fired), as on the wall displays. stream is a
+# live MJPEG feed (go2rtc) shown instead of the camera's stills once it
+# runs; its login is stream_user / stream_password in config.ini.
+doorbell:
+  timeout: 60
+  triggers:
+    - event: event.front_door_ring_ding
+      title: Someone is at the front door
+      camera: camera.front_door_ring_live_view
+      stream: http://192.168.1.10:1984/api/stream.mjpeg?src=front_door
+      camera_label: Front door · Ring
+      actions:
+        - label: Unlock front door
+          done_label: Front door unlocked
+          action: lock.unlock
+          entity_id: lock.outside_front_door
+    - event: event.front_entrance_ding
+      title: Someone is at the entrance downstairs
+      actions:
+        - label: Open door
+          done_label: Door opened
+          action: button.press
+          entity_id: button.front_entrance_open_door

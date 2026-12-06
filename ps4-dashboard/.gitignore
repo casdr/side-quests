@@ -1,0 +1,10 @@
+# Holds the Home Assistant token, and so does the .pkg built with it.
+config.ini
+*.pkg
+
+build/
+eboot.bin
+pkg.gp4
+sce_sys/param.sfo
+sce_sys/about/
+sce_module/
