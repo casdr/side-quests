@@ -1,0 +1,9 @@
+{
+    "id": "daily",
+    "name": "Daily",
+    "loadsBackend": true,
+    "entry": "/ui/main.qml",
+    "supportsScaling": true,
+    "canHaveMultipleFrontends": false,
+    "aspectRatio": "move"
+}

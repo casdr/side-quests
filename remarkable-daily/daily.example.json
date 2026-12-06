@@ -1,0 +1,34 @@
+{
+  "anthropic_api_key": "sk-ant-...",
+  "notion": {
+    "token": "ntn_...",
+    "data_source_id": "00000000-0000-0000-0000-000000000000",
+    "title": "Daily note",
+    "title_property": "Title",
+    "tags_property": "Tags",
+    "tag": "Daily Note"
+  },
+  "home_assistant": {
+    "url": "https://homeassistant.local:8123",
+    "token": "eyJ..."
+  },
+  "sleep": {
+    "sensor_prefix": "sensor.withings_"
+  },
+  "language": "en",
+  "tabs": ["Today", "Check-in", "Reflection"],
+  "fields": [
+    { "id": "done", "tab": "Today", "label": "What did I do today?", "size": 6, "list": true },
+    { "id": "win", "tab": "Check-in", "label": "Smallest win of the day" },
+    { "id": "intention", "tab": "Check-in", "label": "Intention for tomorrow" },
+    { "id": "question", "tab": "Reflection", "label": null },
+    { "id": "remember", "tab": "Reflection", "label": "What do I want to remember?" }
+  ],
+  "questions": [],
+  "mood": true,
+  "energy": true,
+  "models": {
+    "transcribe": "claude-opus-5-5",
+    "question": "claude-sonnet-5-5"
+  }
+}

@@ -1,0 +1,6 @@
+<RCC>
+    <qresource>
+        <file>ui/main.qml</file>
+        <file>ui/WritingPad.qml</file>
+    </qresource>
+</RCC>

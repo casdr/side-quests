@@ -1,0 +1,6 @@
+# Your own settings: secrets and personal config
+.env
+daily.json
+# Build output
+output/
+backend/target/
